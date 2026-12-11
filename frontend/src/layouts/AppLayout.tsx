@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import { MeResponse } from '../types';
 import BotStatusIndicator from '../components/BotStatusIndicator';
@@ -108,7 +109,9 @@ export default function AppLayout({
         </div>
       </aside>
       <main className="content">
-        <Outlet />
+        <Suspense fallback={<div className="panel">Loading page...</div>}>
+          <Outlet />
+        </Suspense>
       </main>
     </div>
   );
