@@ -1,0 +1,11 @@
+# Repo is shared between Windows and Linux (BitLocker mount).
+# Store LF in the repository and check out LF everywhere to prevent
+# whole-file CRLF/LF rewrite churn in diffs.
+* text=auto eol=lf
+
+# Explicit binary types (safety net on top of text=auto detection)
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
