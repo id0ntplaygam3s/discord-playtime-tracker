@@ -1,3 +1,12 @@
+"""In-memory rate limiting.
+
+State is per-process and volatile: it resets on every backend restart and is
+not shared across workers or replicas. That is acceptable for the intended
+single-container self-hosted deployment, but do not assume durable or global
+limits here. Tests must call :meth:`RateLimiter.reset` between cases because
+every TestClient shares the same client IP.
+"""
+
 from __future__ import annotations
 
 import time
@@ -35,6 +44,10 @@ class RateLimiter:
         oldest_in_window = min(recent)
         retry_after = int((oldest_in_window + self.window_seconds) - now) + 1
         return max(1, retry_after)
+
+    def reset(self) -> None:
+        """Clear all recorded requests (used by test isolation)."""
+        self._requests.clear()
 
 
 _auth_limiter = RateLimiter(max_requests=5, window_seconds=60)
