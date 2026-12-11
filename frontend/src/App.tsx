@@ -1,29 +1,32 @@
-import { useEffect, useState } from 'react';
+import { lazy, useEffect, useState } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { getMe } from './api/adminApi';
 import { AppPreferencesProvider } from './context/AppPreferencesContext';
 import { ToastProvider } from './components/ToastProvider';
 import { MeResponse } from './types';
 import AppLayout from './layouts/AppLayout';
-import ActivityPage from './pages/ActivityPage';
-import AuditLogPage from './pages/AuditLogPage';
-import ComparePage from './pages/ComparePage';
-import DashboardPage from './pages/DashboardPage';
-import GameProfilePage from './pages/GameProfilePage';
-import GamesAdminPage from './pages/GamesAdminPage';
-import GamesPage from './pages/GamesPage';
-import GamesGraphPage from './pages/GamesGraphPage';
-import ImportsPage from './pages/ImportsPage';
 import LoginPage from './pages/LoginPage';
-import PlaytimeManagementPage from './pages/PlaytimeManagementPage';
-import AccountsPage from './pages/AccountsPage';
-import PermissionsPage from './pages/PermissionsPage';
-import RegistrationsPage from './pages/RegistrationsPage';
-import SettingsPage from './pages/SettingsPage';
-import SystemStatusPage from './pages/SystemStatusPage';
-import UserProfilePage from './pages/UserProfilePage';
-import UsersGraphPage from './pages/UsersGraphPage';
-import UsersPage from './pages/UsersPage';
+
+// Route-level code splitting: pages load on demand so the initial bundle
+// stays small; Recharts is only pulled in by the chart-heavy routes.
+const ActivityPage = lazy(() => import('./pages/ActivityPage'));
+const AuditLogPage = lazy(() => import('./pages/AuditLogPage'));
+const ComparePage = lazy(() => import('./pages/ComparePage'));
+const DashboardPage = lazy(() => import('./pages/DashboardPage'));
+const GameProfilePage = lazy(() => import('./pages/GameProfilePage'));
+const GamesAdminPage = lazy(() => import('./pages/GamesAdminPage'));
+const GamesPage = lazy(() => import('./pages/GamesPage'));
+const GamesGraphPage = lazy(() => import('./pages/GamesGraphPage'));
+const ImportsPage = lazy(() => import('./pages/ImportsPage'));
+const PlaytimeManagementPage = lazy(() => import('./pages/PlaytimeManagementPage'));
+const AccountsPage = lazy(() => import('./pages/AccountsPage'));
+const PermissionsPage = lazy(() => import('./pages/PermissionsPage'));
+const RegistrationsPage = lazy(() => import('./pages/RegistrationsPage'));
+const SettingsPage = lazy(() => import('./pages/SettingsPage'));
+const SystemStatusPage = lazy(() => import('./pages/SystemStatusPage'));
+const UserProfilePage = lazy(() => import('./pages/UserProfilePage'));
+const UsersGraphPage = lazy(() => import('./pages/UsersGraphPage'));
+const UsersPage = lazy(() => import('./pages/UsersPage'));
 
 function isAuthenticated(): boolean {
   return Boolean(localStorage.getItem('tracker_token'));
