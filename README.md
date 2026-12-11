@@ -55,8 +55,9 @@ Important limitations:
 1. [Create a Discord Bot](#discord-bot-setup) and get your token + guild ID
 2. Copy `.env.example` to `.env` and fill in the required values
 3. Run `docker compose up -d`
-4. Run migrations: `docker compose exec discord-playtime-tracker-backend alembic upgrade head`
-5. Open `http://localhost:4091` (or your server IP)
+4. Open `http://localhost:4091` (or your server IP)
+
+Migrations run automatically on backend startup.
 
 **⚠️ Security Note:** This app has no built-in HTTPS. Never expose the dashboard directly to the internet. Use Tailscale, a reverse proxy with Let's Encrypt, or another secure tunnel.
 
@@ -271,7 +272,7 @@ Copy `.env.example` to `.env` and configure the following values:
 | `POSTGRES_USER` | PostgreSQL username | `tracker` |
 | `POSTGRES_PASSWORD` | PostgreSQL password (use a strong password) | `s3cur3P@ss` |
 | `POSTGRES_DB` | PostgreSQL database name | `tracker` |
-| `DATABASE_URL` | Full database connection string | `postgresql+asyncpg://tracker:s3cur3P@ss@postgres:5432/tracker` |
+| `DATABASE_URL` | Full database connection string | `postgresql+psycopg://tracker:s3cur3P@ss@postgres:5432/tracker` |
 | `ADMIN_USERNAME` | Bootstrap admin username | `admin` |
 | `ADMIN_PASSWORD` | Bootstrap admin password (change after first login) | `Ch@ngeM3` |
 | `SECRET_KEY` | JWT signing secret (generate a random string) | `a1b2c3d4e5f6...` |
@@ -287,7 +288,7 @@ Copy `.env.example` to `.env` and configure the following values:
 | `RETENTION_CHECK_INTERVAL_MINUTES` | How often to check for expired sessions | `60` |
 | `CORS_ALLOW_ORIGINS` | Comma-separated allowed origins | (none) |
 | `APP_VERSION` | App version string | Auto-generated |
-| `ACCESS_TOKEN_EXPIRE_MINUTES` | JWT token expiry time | `1440` (24h) |
+| `ACCESS_TOKEN_EXPIRE_MINUTES` | JWT token expiry time | `720` (12h) |
 | `DOCKERHUB_NAMESPACE` | Docker Hub namespace for images | `id0ntplaygam3s` |
 | `APP_IMAGE_TAG` | Docker image tag | `latest` |
 
@@ -500,7 +501,7 @@ Migrations run automatically on startup.
 - `frontend/`: Dashboard SPA
 - `docker-compose.yml`: default public-image deployment
 - `docker-compose.build.yml`: local source build override
-- `docker-compose.hub.yml`: optional explicit public-image compose
+- `docker-compose.dev.yml`: local development override (reload + vite dev server)
 - `docker-compose.truenas.yml`: TrueNAS-style deployment using `config/.env` and bind-mounted postgres data
 - `.env.example`: environment template
 
@@ -572,7 +573,7 @@ Backend tests:
 
 ```bash
 cd backend
-pytest -q
+python -m pytest -q
 ```
 
 Frontend checks:
@@ -584,7 +585,7 @@ npm run build
 ```
 
 ### Release Checklist
-- `pytest -q` passes
+- `python -m pytest -q` passes
 - `npm run lint` passes
 - `npm run build` passes
 - `docker compose build` passes
