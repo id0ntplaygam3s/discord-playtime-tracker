@@ -41,7 +41,7 @@ Frontend (run from `frontend/`): `npm run lint`, `npm run typecheck`, `npm run b
 
 Test isolation (verified):
 - The suite passes in a fresh process: `backend/tests/conftest.py` has an autouse `_reset_rate_limiters` fixture. The underlying trap remains: `backend/app/core/rate_limiter.py` is a module-level in-memory singleton (5 logins / 60 s per client IP) and every TestClient shares IP `testclient` — any new login-ish test must rely on that fixture (reset before AND after each case), or it will 429 later tests with `KeyError: 'access_token'`.
-- Suite = 68 tests in 11 files (verified 2026-12-24). CI's `test` job runs this suite on every push to `main` (see CI section — there is no `pull_request` trigger).
+- Suite = 68 tests in 11 files (verified 2026-12-24). CI's `test` job runs this suite on every push to `main` and on every pull request (see CI section).
 - Tests need no Postgres, Docker, or bot: `backend/tests/conftest.py` sets `DATABASE_URL=sqlite+pysqlite:///:memory:` and `TESTING=1`. `TESTING=1` swaps in a `DisabledBotManager` and skips DB seeding/bot startup (`backend/app/main.py` lifespan).
 
 Config drift check (report-only, not in CI): `python3 scripts/report-undocumented-config.py` compares the `config.py` aliases, `.env.example` keys and compose passthrough and prints drift findings.
@@ -79,4 +79,4 @@ Config drift check (report-only, not in CI): `python3 scripts/report-undocumente
 
 ## CI
 
-- `.github/workflows/docker.yml` builds/pushes multi-arch images to Docker Hub on push to `main`, releases, and manual dispatch. It has a `test` job (backend `python -m pytest -q`; frontend `npm run lint && npm run typecheck && npm run build`) and the build/push jobs declare `needs: [detect-changes, test]` — green CI gates on tests and checks. There is no `pull_request` trigger — PR branches are not CI-tested; run the gates locally.
+- `.github/workflows/docker.yml` builds/pushes multi-arch images to Docker Hub on push to `main`, releases, and manual dispatch; pull requests run only the gates. It has a `test` job (backend `python -m pytest -q`; frontend `npm run lint && npm run typecheck && npm run build`) that runs on pushes, pull requests, releases and dispatch; the build/push jobs declare `needs: [detect-changes, test]` and skip `pull_request` events, so PRs never build or push images. Every push to `main` rebuilds and republishes both images (date-sha + `latest` tags); `detect-changes` only narrows components for dispatch/release events.
