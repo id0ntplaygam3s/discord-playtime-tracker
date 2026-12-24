@@ -2,10 +2,10 @@
 
 **Self-hosted Discord activity and playtime tracker for private communities.**
 
-[![CI](https://github.com/id0ntplaygam3s/discord-playtime-tracker/actions/workflows/docker.yml/badge.svg)](https://github.com/id0ntplaygam3s/discord-playtime-tracker/actions/workflows/docker.yml)
-[![Docker Pulls](https://img.shields.io/docker/pulls/id0ntplaygam3s/discord-playtime-tracker-backend.svg)](https://hub.docker.com/r/id0ntplaygam3s/discord-playtime-tracker-backend)
-[![Version](https://img.shields.io/github/v/release/id0ntplaygam3s/discord-playtime-tracker.svg?label=version)](https://github.com/id0ntplaygam3s/discord-playtime-tracker/releases)
-[![License: MIT + Commons Clause](https://img.shields.io/badge/license-MIT_+_Commons_Clause-green)](LICENSE)
+[![tests](https://github.com/id0ntplaygam3s/discord-playtime-tracker/actions/workflows/docker.yml/badge.svg)](https://github.com/id0ntplaygam3s/discord-playtime-tracker/actions/workflows/docker.yml)
+[![Docker Pulls](https://img.shields.io/docker/pulls/id0ntplaygam3s/discord-playtime-tracker-backend)](https://hub.docker.com/r/id0ntplaygam3s/discord-playtime-tracker-backend)
+![version](https://img.shields.io/github/v/release/id0ntplaygam3s/discord-playtime-tracker?label=version)
+[![license: MIT + Commons Clause](https://img.shields.io/badge/license-MIT_+_Commons_Clause-green)](LICENSE)
 
 <img src="docs/images/dashboard-preview.png" alt="Discord Playtime Tracker dashboard preview" width="100%" />
 
