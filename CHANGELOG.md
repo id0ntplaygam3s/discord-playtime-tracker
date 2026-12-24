@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `.gitattributes` enforcing LF line endings for dual Windows/Linux checkouts.
 - CI runs the backend test suite and the frontend lint/typecheck/build gates
   before any image is built or pushed.
+- The test gates also run on pull requests; image builds and pushes stay
+  gated to non-PR events.
 - `CONTRIBUTING.md` and a pull request template with explicit gate and
   documentation checkboxes.
 - `AGENTS.md`: operational reference for coding agents (verified commands,
