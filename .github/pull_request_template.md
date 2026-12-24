@@ -6,7 +6,7 @@
 
 - [ ] Backend: `uv run --python 3.13 --with-requirements requirements.txt python -m pytest -q` (or targeted tests per `AGENTS.md`)
 - [ ] Frontend: `npm run lint && npm run typecheck && npm run build`
-- [ ] CI note: `docker.yml` runs no tests/lint — the gates above are the real check
+- [ ] CI note: `docker.yml` re-runs the same gates in its `test` job before build/push
 
 ## Checks
 
