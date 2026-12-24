@@ -1,3 +1,4 @@
+import hashlib
 import secrets
 from datetime import UTC, datetime, timedelta
 
@@ -10,6 +11,7 @@ from app.core.permissions import PermissionCode
 from app.core.rate_limiter import (
     RateLimitExceeded,
     _auth_limiter,
+    _password_reset_limiter,
     _registration_limiter,
     check_rate_limiter,
 )
@@ -43,6 +45,18 @@ from app.services.session_service import write_audit_log
 from app.services.settings_service import get_setting
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+
+
+def _as_utc(dt: datetime) -> datetime:
+    """Normalize a DB datetime to aware UTC.
+
+    Columns are DateTime(timezone=True): Postgres returns tz-aware values but
+    SQLite (the test DB) drops the offset and returns naive ones, and comparing
+    the two raises TypeError. Treat naive datetimes as UTC.
+    """
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=UTC)
+    return dt
 
 
 def _validate_password(db: Session, password: str, confirm_password: str) -> None:
@@ -81,8 +95,33 @@ def login(request: Request, payload: LoginRequest, db: Session = Depends(get_db)
         )
 
     user = db.query(AdminUser).filter(AdminUser.username == payload.username, AdminUser.is_active.is_(True)).first()
-    if not user or not verify_password(payload.password, user.password_hash):
+    if not user:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
+
+    # Mirror the UserAccount brute-force lockout (FINDINGS L3): reset an
+    # expired lockout first, then verify the password, then enforce. Wrong
+    # passwords always get the same generic 401 (no enumeration); the lockout
+    # 403 is only shown to a caller that already proved password knowledge.
+    max_attempts = int(get_setting(db, "auth_max_failed_login_attempts", 5) or 5)
+    lock_minutes = int(get_setting(db, "auth_lock_minutes", 30) or 30)
+    now = datetime.now(UTC)
+    if user.locked_until and _as_utc(user.locked_until) <= now:
+        user.locked_until = None
+        user.failed_login_attempts = 0
+        db.commit()
+
+    if not verify_password(payload.password, user.password_hash):
+        user.failed_login_attempts = int(user.failed_login_attempts or 0) + 1
+        if user.failed_login_attempts >= max_attempts:
+            user.locked_until = now + timedelta(minutes=lock_minutes)
+        db.commit()
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
+
+    if user.locked_until and _as_utc(user.locked_until) > now:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account is locked")
+
+    user.failed_login_attempts = 0
+    db.commit()
 
     settings = get_settings()
     token = create_access_token(
@@ -116,17 +155,18 @@ def account_login(request: Request, payload: AccountLoginRequest, db: Session = 
         raise HTTPException(status_code=401, detail="Invalid credentials")
     account, user = account_row
 
-    if account.status == AccountStatus.pending:
-        raise HTTPException(status_code=403, detail="Account is pending approval")
-    if account.status == AccountStatus.disabled:
-        raise HTTPException(status_code=403, detail="Account is disabled")
-    if account.status == AccountStatus.locked and account.locked_until and account.locked_until > datetime.now(UTC):
-        raise HTTPException(status_code=403, detail="Account is locked")
-    if account.status == AccountStatus.locked and account.locked_until and account.locked_until <= datetime.now(UTC):
+    # Auto-unlock an expired lockout before the password check: this leaks
+    # nothing (the lockout would lapse on the next attempt anyway).
+    if account.status == AccountStatus.locked and account.locked_until and _as_utc(account.locked_until) <= datetime.now(UTC):
         account.status = AccountStatus.active
         account.locked_until = None
         account.failed_login_attempts = 0
+        db.commit()
 
+    # Verify the password FIRST (FINDINGS M1): a wrong password always gets the
+    # same generic 401, so responses cannot reveal whether the account exists
+    # or what its status is. Status-specific messages are only shown once the
+    # caller has proven knowledge of the password.
     if not verify_password(payload.password, account.password_hash):
         max_attempts = int(get_setting(db, "auth_max_failed_login_attempts", 5) or 5)
         lock_minutes = int(get_setting(db, "auth_lock_minutes", 30) or 30)
@@ -137,10 +177,16 @@ def account_login(request: Request, payload: AccountLoginRequest, db: Session = 
         db.commit()
         raise HTTPException(status_code=401, detail="Invalid credentials")
 
+    # Correct password: now it is safe to reveal account status.
+    if account.status == AccountStatus.pending:
+        raise HTTPException(status_code=403, detail="Account is pending approval")
+    if account.status == AccountStatus.disabled:
+        raise HTTPException(status_code=403, detail="Account is disabled")
+    if account.status == AccountStatus.locked:
+        raise HTTPException(status_code=403, detail="Account is locked")
+
     account.failed_login_attempts = 0
     account.last_login_at = datetime.now(UTC)
-    if account.status != AccountStatus.active:
-        account.status = AccountStatus.active
     db.commit()
 
     return TokenResponse(access_token=_issue_account_token(account, user))
@@ -179,9 +225,12 @@ def account_options(db: Session = Depends(get_db)):
             "user_id": user.id,
             "username": user.username,
             "display_name": user.display_name,
-            "status": account.status.value,
+            # NOTE: account status is deliberately NOT exposed here (FINDINGS
+            # M1). This endpoint is unauthenticated; leaking pending/disabled/
+            # locked state enables account enumeration. Status errors surface
+            # from /auth/account-login only after a correct password.
         }
-        for user, account in rows
+        for user, _account in rows
     ]
 
 
@@ -372,6 +421,7 @@ def request_password_reset(payload: PasswordResetRequestPayload, db: Session = D
         account, user = account_row
         row = PasswordResetRequest(account_id=account.id, status=PasswordResetStatus.pending)
         db.add(row)
+        db.flush()  # assign row.id so the audit metadata can reference it (FINDINGS L2)
         write_audit_log(
             db,
             guild_id=user.guild_id,
@@ -381,7 +431,7 @@ def request_password_reset(payload: PasswordResetRequestPayload, db: Session = D
             target_game_id=None,
             change_seconds=None,
             reason="Password reset requested",
-            metadata_json={"request_id": None},
+            metadata_json={"request_id": row.id},
             commit=False,
         )
     db.commit()
@@ -431,6 +481,7 @@ def approve_password_reset(request_id: int, admin: AuthUser = Depends(require_ad
 
     token = secrets.token_urlsafe(32)
     req.token_hash = hash_password(token)
+    req.token_lookup = hashlib.sha256(token.encode()).hexdigest()
     req.status = PasswordResetStatus.approved
     req.approved_by_admin_user_id = admin.admin_user_id
     req.expires_at = datetime.now(UTC) + timedelta(hours=1)
@@ -453,31 +504,46 @@ def approve_password_reset(request_id: int, admin: AuthUser = Depends(require_ad
 
 
 @router.post("/password-resets/complete")
-def complete_password_reset(payload: PasswordResetCompleteRequest, db: Session = Depends(get_db)):
+def complete_password_reset(request: Request, payload: PasswordResetCompleteRequest, db: Session = Depends(get_db)):
+    client_ip = request.client.host if request.client else "unknown"
+    try:
+        check_rate_limiter(f"password-reset-complete:{client_ip}", _password_reset_limiter)
+    except RateLimitExceeded as e:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=str(e),
+            headers={"Retry-After": str(e.retry_after)},
+        )
+
     _validate_password(db, payload.new_password, payload.confirm_password)
 
+    # O(1) candidate lookup via the SHA-256 token identifier (FINDINGS H1): at
+    # most one approved row can match, and only that row gets the expensive
+    # argon2 verification. Requests approved before the token_lookup column
+    # existed have NULL here and can no longer be completed.
+    token_lookup = hashlib.sha256(payload.token.encode()).hexdigest()
     now = datetime.now(UTC)
-    rows = (
+    row = (
         db.query(PasswordResetRequest, UserAccount, User)
         .join(UserAccount, UserAccount.id == PasswordResetRequest.account_id)
         .join(User, User.id == UserAccount.user_id)
-        .filter(PasswordResetRequest.status == PasswordResetStatus.approved)
-        .all()
+        .filter(
+            PasswordResetRequest.status == PasswordResetStatus.approved,
+            PasswordResetRequest.token_lookup == token_lookup,
+        )
+        .first()
     )
-    target = None
-    for req, account, user in rows:
-        if req.expires_at and req.expires_at < now:
-            req.status = PasswordResetStatus.expired
-            continue
-        if req.token_hash and verify_password(payload.token, req.token_hash):
-            target = (req, account, user)
-            break
 
-    if target is None:
-        db.commit()
+    if row is None:
         raise HTTPException(status_code=400, detail="Invalid or expired reset token")
 
-    req, account, user = target
+    req, account, user = row
+    if req.expires_at and _as_utc(req.expires_at) < now:
+        req.status = PasswordResetStatus.expired
+        db.commit()
+        raise HTTPException(status_code=400, detail="Invalid or expired reset token")
+    if not req.token_hash or not verify_password(payload.token, req.token_hash):
+        raise HTTPException(status_code=400, detail="Invalid or expired reset token")
     account.password_hash = hash_password(payload.new_password)
     account.failed_login_attempts = 0
     account.locked_until = None
@@ -486,6 +552,7 @@ def complete_password_reset(payload: PasswordResetCompleteRequest, db: Session =
     req.status = PasswordResetStatus.completed
     req.completed_at = now
     req.token_hash = None
+    req.token_lookup = None
 
     write_audit_log(
         db,

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Annotated
+
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -9,6 +11,7 @@ from app.api.guilds import resolve_guild_id
 from app.core.permissions import PermissionCode
 from app.db.session import get_db
 from app.models import ActivitySession, Game, ManualPlaytime, PlaytimeAdjustment, User
+from app.services import stats_service
 
 router = APIRouter(prefix="/compare", tags=["compare"])
 
@@ -28,7 +31,7 @@ def _per_user_game_totals(db: Session, guild_id: int, user_ids: list[int]):
         db.query(
             ActivitySession.user_id,
             func.coalesce(Game.canonical_game_id, Game.id),
-            func.coalesce(func.sum(func.extract("epoch", ActivitySession.ended_at - ActivitySession.started_at)), 0),
+            func.coalesce(func.sum(stats_service.activity_session_duration_expr(db)), 0),
         )
         .join(Game, Game.id == ActivitySession.game_id)
         .filter(
@@ -82,8 +85,10 @@ def _per_user_game_totals(db: Session, guild_id: int, user_ids: list[int]):
 
 @router.get("/users")
 def compare_users(
+    # Cap the list length (FINDINGS L5): unbounded lists produced huge IN
+    # clauses. 51 ids -> 422 via Pydantic's max_length on the list.
+    user_ids: Annotated[list[int], Query(max_length=50)],
     guild_id: int = Query(default=0),
-    user_ids: list[int] = Query(...),
     _: object = Depends(require_permission(PermissionCode.PLAYTIME_VIEW)),
     db: Session = Depends(get_db),
 ):
@@ -97,7 +102,7 @@ def compare_users(
     totals = []
     for user_id, display_name in user_rows:
         automatic = (
-            db.query(func.coalesce(func.sum(func.extract("epoch", ActivitySession.ended_at - ActivitySession.started_at)), 0))
+            db.query(func.coalesce(func.sum(stats_service.activity_session_duration_expr(db)), 0))
             .filter(
                 ActivitySession.guild_id == guild_id,
                 ActivitySession.user_id == user_id,
@@ -134,8 +139,8 @@ def compare_users(
 
 @router.get("/shared-games")
 def shared_games(
+    user_ids: Annotated[list[int], Query(max_length=50)],  # cap per FINDINGS L5
     guild_id: int = Query(default=0),
-    user_ids: list[int] = Query(...),
     _: object = Depends(require_permission(PermissionCode.PLAYTIME_VIEW)),
     db: Session = Depends(get_db),
 ):

@@ -31,6 +31,19 @@ def _automatic_duration_expr(db: Session, now_dt: datetime, from_dt: datetime | 
     return func.extract("epoch", end_expr - start_expr)
 
 
+def activity_session_duration_expr(db: Session):
+    """Seconds between ActivitySession.started_at and ended_at, dialect-aware.
+
+    SQLite has no EXTRACT(EPOCH ...) and cannot subtract timestamps, so the
+    julianday difference * 86400 (float seconds) is used there. Route every
+    ended_at-started_at aggregation through this helper so sqlite test DBs
+    exercise the same code paths as Postgres.
+    """
+    if db.bind and db.bind.dialect.name == "sqlite":
+        return (func.julianday(ActivitySession.ended_at) - func.julianday(ActivitySession.started_at)) * 86400
+    return func.extract("epoch", ActivitySession.ended_at - ActivitySession.started_at)
+
+
 def _automatic_overlap_filters(now_dt: datetime, from_dt: datetime | None = None, to_dt: datetime | None = None):
     filters = []
     if from_dt is not None:

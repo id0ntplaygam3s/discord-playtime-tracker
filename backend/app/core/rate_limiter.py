@@ -52,6 +52,7 @@ class RateLimiter:
 
 _auth_limiter = RateLimiter(max_requests=5, window_seconds=60)
 _registration_limiter = RateLimiter(max_requests=3, window_seconds=300)
+_password_reset_limiter = RateLimiter(max_requests=10, window_seconds=300)
 
 
 def check_rate_limiter(key: str, limiter: RateLimiter | None = None):

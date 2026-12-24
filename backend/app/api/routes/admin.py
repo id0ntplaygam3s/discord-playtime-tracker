@@ -13,6 +13,7 @@ from app.models import (
     AdminUser,
     AppRole,
     AppRoleName,
+    AppSetting,
     AuditAction,
     Permission,
     RolePermission,
@@ -22,7 +23,7 @@ from app.models import (
 )
 from app.services.authz_service import ensure_roles_and_permissions, resolve_permission
 from app.services.session_service import write_audit_log
-from app.services.settings_service import get_all_settings, set_setting
+from app.services.settings_service import DEFAULT_SETTINGS, get_all_settings, set_setting
 from app.workers.demo_data import seed_demo_data
 
 router = APIRouter(prefix="/admin", tags=["admin"])
@@ -483,14 +484,63 @@ def list_settings(user: AuthUser = Depends(require_admin), db: Session = Depends
     return get_all_settings(db)
 
 
+SECRET_SETTING_KEYS = frozenset({"discord_bot_token", "database_url", "secret_key", "admin_password"})
+
+
+def _setting_type_error(key: str, value: object) -> str | None:
+    """Type-check a submitted setting against its default's type (FINDINGS L4).
+
+    Typed settings are read with int()/bool() casts elsewhere; accepting a
+    wrong-typed value here would 500 every login instead of failing the save.
+    """
+    default = DEFAULT_SETTINGS[key]
+    if isinstance(default, bool):
+        if not isinstance(value, bool):
+            return f"{key} must be a boolean"
+    elif isinstance(default, int):
+        # bool is a subclass of int in Python: reject it explicitly.
+        if isinstance(value, bool) or not isinstance(value, int):
+            return f"{key} must be an integer"
+    elif isinstance(default, str):
+        if not isinstance(value, str):
+            return f"{key} must be a string"
+    return None
+
+
 @router.post("/settings")
 def update_settings(payload: dict, user: AuthUser = Depends(require_admin), db: Session = Depends(get_db)):
     _require_permission_or_admin(db, user, PermissionCode.SETTINGS_MANAGE)
     if not isinstance(payload, dict):
         raise HTTPException(status_code=400, detail="Invalid payload")
+
+    # Secret keys are env-only: reject explicitly instead of silently skipping
+    # (FINDINGS L4 — the old silent skip made "I saved it but nothing changed"
+    # confusing).
+    secret_submitted = sorted(str(k) for k in payload if str(k) in SECRET_SETTING_KEYS)
+    if secret_submitted:
+        raise HTTPException(
+            status_code=400,
+            detail="Secret settings cannot be changed via the API (env-only): " + ", ".join(secret_submitted),
+        )
+
+    # Whitelist: only keys in DEFAULT_SETTINGS, plus keys that already exist as
+    # rows — an upgraded deployment may carry rows for settings no longer in
+    # the defaults, and the settings UI echoes the whole object back. Anything
+    # else is rejected instead of stored unvalidated.
+    existing_keys = {row.key for row in db.query(AppSetting.key).all()}
+    errors: list[str] = []
     for key, value in payload.items():
-        if key in {"discord_bot_token", "database_url", "secret_key", "admin_password"}:
-            continue
+        k = str(key)
+        if k in DEFAULT_SETTINGS:
+            type_error = _setting_type_error(k, value)
+            if type_error:
+                errors.append(type_error)
+        elif k not in existing_keys:
+            errors.append(f"Unknown setting key: {k}")
+    if errors:
+        raise HTTPException(status_code=400, detail="Invalid settings: " + "; ".join(errors))
+
+    for key, value in payload.items():
         set_setting(db, str(key), value, updated_by_admin_user_id=user.admin_user_id)
     write_audit_log(
         db,

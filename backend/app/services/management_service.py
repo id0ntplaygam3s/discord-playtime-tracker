@@ -10,6 +10,10 @@ from app.models import AuditAction, ManualPlaytime, ManualSource, PlaytimeAdjust
 from app.services.playtime import total_seconds_for_user_game
 from app.services.session_service import write_audit_log
 
+# Hard cap on parsed rows for CSV preview/import (FINDINGS M4): keeps RAM
+# bounded regardless of upload size (the 5 MB upload cap is in the route).
+MAX_CSV_ROWS = 10_000
+
 
 @dataclass
 class ImportRowError:
@@ -164,6 +168,14 @@ def parse_csv_preview(content: bytes) -> tuple[list[dict], list[ImportRowError]]
         return rows, errors
 
     for idx, row in enumerate(reader, start=2):
+        if idx > MAX_CSV_ROWS + 1:
+            errors.append(
+                ImportRowError(
+                    row_number=idx,
+                    message=f"Row limit exceeded: at most {MAX_CSV_ROWS} rows are accepted",
+                )
+            )
+            break
         try:
             discord_user_raw = (row.get("Discord User", "") or "").strip()
             discord_user_id_raw = (row.get("Discord User ID", "") or "").strip()
