@@ -374,3 +374,115 @@ def test_csv_import_overwrite_mode_sets_absolute_total(client, db_session):
     assert resp.status_code == 200
     assert resp.json()['imported'] == 1
     assert total_seconds_for_user_game(db_session, 1, john.id, game.id) == (2 * 3600) + (30 * 60)
+
+
+def test_csv_preview_rejects_oversized_upload(client):
+    """M4: uploads over the 5 MB cap are rejected with 413 before parsing."""
+    headers = _auth_header(client)
+    oversize = b'Discord User,Game,Hours,Minutes,Source,Note\n' + b'x' * (5 * 1024 * 1024)
+
+    resp = client.post(
+        '/api/management/csv/preview',
+        files={'file': ('huge.csv', oversize, 'text/csv')},
+        headers=headers,
+    )
+    assert resp.status_code == 413
+    assert '5 MB' in resp.json()['detail']
+
+
+def test_csv_preview_row_limit(client):
+    """M4: the parser stops at MAX_CSV_ROWS and reports the overflow row."""
+    from app.services.management_service import MAX_CSV_ROWS, parse_csv_preview
+
+    header = 'Discord User,Game,Hours,Minutes,Source,Note\n'
+    line = '746720799582584832,Some Game,1,30,historical,\n'
+    content = (header + line * (MAX_CSV_ROWS + 5)).encode()
+
+    rows, errors = parse_csv_preview(content)
+    assert len(rows) == MAX_CSV_ROWS
+    assert len(errors) == 1
+    assert 'Row limit exceeded' in errors[0].message
+
+
+def test_steam_preview_internal_error_is_generic(client, db_session, monkeypatch):
+    """L6: an unexpected upstream exception must not leak its raw text; the
+    client gets a generic message plus a correlation ref, the detail is logged."""
+    import app.api.routes.management as management_routes
+
+    headers = _auth_header(client)
+    john = User(guild_id=1, discord_user_id=994, username='john4', display_name='John4')
+    db_session.add(john)
+    db_session.commit()
+
+    class FakeSettings:
+        steam_api_key = 'test-key'
+
+    monkeypatch.setattr(management_routes, 'get_settings', lambda: FakeSettings())
+
+    def boom(_profile, _api_key):
+        raise RuntimeError('SELECT * FROM secret_table at /etc/passwd')
+
+    monkeypatch.setattr(management_routes, 'fetch_steam_owned_games', boom)
+
+    resp = client.post(
+        '/api/management/steam/preview',
+        json={'guild_id': 1, 'user_id': john.id, 'steam_profile': 'some-profile'},
+        headers=headers,
+    )
+    assert resp.status_code == 502
+    detail = resp.json()['detail']
+    assert 'ref' in detail
+    # The raw exception text must NOT be echoed to the client.
+    assert 'secret_table' not in detail
+    assert '/etc/passwd' not in detail
+
+
+def test_steam_import_writes_dedicated_audit_action(client, db_session, monkeypatch):
+    """L1: steam imports are recorded under their own 'steam_import' audit
+    action (previously they reused 'csv_import', making them indistinguishable)."""
+    import app.api.routes.management as management_routes
+    from app.models import AuditAction, AuditLog
+    from app.services.steam_import import SteamImportPreview, SteamOwnedGame
+
+    headers = _auth_header(client)
+    john = User(guild_id=1, discord_user_id=995, username='john5', display_name='John5')
+    db_session.add(john)
+    db_session.commit()
+
+    class FakeSettings:
+        steam_api_key = 'test-key'
+
+    def fake_fetch(_profile: str, _api_key: str):
+        return SteamImportPreview(
+            steam_id='76561198000000001',
+            profile_label='john-steam',
+            games=[SteamOwnedGame(appid=730, name='Counter-Strike 2', playtime_minutes=120)],
+        )
+
+    monkeypatch.setattr(management_routes, 'get_settings', lambda: FakeSettings())
+    monkeypatch.setattr(management_routes, 'fetch_steam_owned_games', fake_fetch)
+
+    imported = client.post(
+        '/api/management/steam/import',
+        json={
+            'guild_id': 1,
+            'user_id': john.id,
+            'steam_profile': 'john-steam',
+            'replace_previous': True,
+            'max_games': 200,
+        },
+        headers=headers,
+    )
+    assert imported.status_code == 200
+
+    audit = (
+        db_session.query(AuditLog)
+        .filter(AuditLog.action == AuditAction.steam_import)
+        .order_by(AuditLog.id.desc())
+        .first()
+    )
+    assert audit is not None
+    assert 'Steam import' in (audit.reason or '')
+    # No steam import should be mislabeled as a csv import.
+    csv_audits = db_session.query(AuditLog).filter(AuditLog.action == AuditAction.csv_import).count()
+    assert csv_audits == 0

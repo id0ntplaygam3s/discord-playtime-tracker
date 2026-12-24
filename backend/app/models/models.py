@@ -59,6 +59,7 @@ class AuditAction(str, enum.Enum):
     game_merged = "game_merged"
     game_renamed = "game_renamed"
     csv_import = "csv_import"
+    steam_import = "steam_import"
     registration_submitted = "registration_submitted"
     registration_approved = "registration_approved"
     registration_rejected = "registration_rejected"
@@ -226,6 +227,11 @@ class PasswordResetRequest(Base, TimestampMixin):
         index=True,
     )
     token_hash: Mapped[str | None] = mapped_column(String(255), index=True)
+    # SHA-256 hex digest of the reset token. Lets /password-resets/complete find
+    # its single candidate row in O(1) instead of argon2-verifying every approved
+    # request (FINDINGS H1). Tokens approved before this column existed have NULL
+    # here and can no longer be completed — approve them again to reissue.
+    token_lookup: Mapped[str | None] = mapped_column(String(64), index=True)
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
     approved_by_admin_user_id: Mapped[int | None] = mapped_column(ForeignKey("admin_users.id", ondelete="SET NULL"), index=True)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -349,6 +355,11 @@ class AdminUser(Base, TimestampMixin):
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     role: Mapped[Role] = mapped_column(Enum(Role, name="admin_role", native_enum=False), default=Role.admin, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    # Brute-force lockout mirroring UserAccount (FINDINGS L3). The legacy
+    # /auth/login endpoint had no lockout at all; these reuse the same
+    # auth_max_failed_login_attempts / auth_lock_minutes settings.
+    failed_login_attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class AuditLog(Base):

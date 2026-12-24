@@ -13,16 +13,12 @@ from app.models import (
     ManualPlaytime,
     PlaytimeAdjustment,
     User,
+    UserAccount,
 )
+from app.services import stats_service
 from app.services.session_service import write_audit_log
 
 router = APIRouter(prefix="/users", tags=["users"])
-
-
-def _duration_seconds_expr(db: Session):
-    if db.bind and db.bind.dialect.name == "sqlite":
-        return (func.julianday(ActivitySession.ended_at) - func.julianday(ActivitySession.started_at)) * 86400
-    return func.extract("epoch", ActivitySession.ended_at - ActivitySession.started_at)
 
 
 @router.get("")
@@ -59,7 +55,7 @@ def user_profile(
         raise HTTPException(status_code=404, detail="User not found")
 
     automatic = (
-        db.query(func.coalesce(func.sum(func.extract("epoch", ActivitySession.ended_at - ActivitySession.started_at)), 0))
+        db.query(func.coalesce(func.sum(stats_service.activity_session_duration_expr(db)), 0))
         .filter(ActivitySession.user_id == user.id, ActivitySession.ended_at.is_not(None))
         .scalar()
     )
@@ -101,7 +97,7 @@ def user_games(
     auto_q = (
         db.query(
             func.coalesce(Game.canonical_game_id, Game.id).label("game_id"),
-            func.coalesce(func.sum(_duration_seconds_expr(db)), 0).label("auto_seconds"),
+            func.coalesce(func.sum(stats_service.activity_session_duration_expr(db)), 0).label("auto_seconds"),
         )
         .join(Game, Game.id == ActivitySession.game_id)
         .filter(ActivitySession.guild_id == guild_id, ActivitySession.user_id == user_id, ActivitySession.ended_at.is_not(None))
@@ -196,6 +192,23 @@ def delete_user(
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
 
+    # Capture what the cascade delete is about to destroy BEFORE deleting, so
+    # the audit trail records the blast radius and the target's identity even
+    # though the row (and its FK-linked children) are gone afterwards
+    # (FINDINGS M2). target_user_id is SET NULL by the FK, so the identity has
+    # to live in metadata_json or it is lost.
+    cascade_counts = {
+        "activity_sessions": db.query(func.count(ActivitySession.id)).filter(ActivitySession.user_id == user.id).scalar() or 0,
+        "manual_playtime": db.query(func.count(ManualPlaytime.id)).filter(ManualPlaytime.user_id == user.id).scalar() or 0,
+        "playtime_adjustments": db.query(func.count(PlaytimeAdjustment.id)).filter(PlaytimeAdjustment.user_id == user.id).scalar() or 0,
+        "user_accounts": db.query(func.count(UserAccount.id)).filter(UserAccount.user_id == user.id).scalar() or 0,
+    }
+    target_identity = {
+        "discord_user_id": user.discord_user_id,
+        "username": user.username,
+        "display_name": user.display_name,
+    }
+
     write_audit_log(
         db,
         guild_id=guild_id,
@@ -205,6 +218,7 @@ def delete_user(
         target_game_id=None,
         change_seconds=None,
         reason=f"User deleted: {user.display_name}",
+        metadata_json={"target": target_identity, "cascade_counts": cascade_counts},
         commit=False,
     )
 

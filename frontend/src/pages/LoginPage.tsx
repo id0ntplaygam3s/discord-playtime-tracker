@@ -22,7 +22,7 @@ export default function LoginPage({ onAuth }: { onAuth: () => void }) {
   const [resetToken, setResetToken] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [newPasswordConfirm, setNewPasswordConfirm] = useState('');
-  const [accountRows, setAccountRows] = useState<Array<{ user_id: number; username: string; display_name: string; status: string }>>([]);
+  const [accountRows, setAccountRows] = useState<Array<{ user_id: number; username: string; display_name: string }>>([]);
   const [registrationRows, setRegistrationRows] = useState<Array<{ id: number; username: string; display_name: string }>>([]);
   const [isGuestLoading, setIsGuestLoading] = useState(false);
   const [isAdminLoading, setIsAdminLoading] = useState(false);
@@ -164,7 +164,7 @@ export default function LoginPage({ onAuth }: { onAuth: () => void }) {
             <select value={accountUserId} onChange={(e) => setAccountUserId(Number(e.target.value))}>
               {accountRows.map((row) => (
                 <option key={row.user_id} value={row.user_id}>
-                  {row.display_name} ({row.status})
+                  {row.display_name}
                 </option>
               ))}
             </select>

@@ -13,7 +13,7 @@ os.environ.setdefault("ADMIN_PASSWORD", "test-password")
 os.environ.setdefault("SECRET_KEY", "test-secret")
 os.environ.setdefault("TESTING", "1")
 
-from app.core.rate_limiter import _auth_limiter, _registration_limiter
+from app.core.rate_limiter import _auth_limiter, _password_reset_limiter, _registration_limiter
 from app.core.security import hash_password
 from app.db.base import Base
 from app.db.session import get_db
@@ -28,9 +28,11 @@ def _reset_rate_limiters():
     per 60s limit makes all but the first few login tests fail with 429."""
     _auth_limiter.reset()
     _registration_limiter.reset()
+    _password_reset_limiter.reset()
     yield
     _auth_limiter.reset()
     _registration_limiter.reset()
+    _password_reset_limiter.reset()
 
 
 @pytest.fixture()
