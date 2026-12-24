@@ -33,12 +33,6 @@ from app.services.session_service import write_audit_log
 router = APIRouter(prefix="/games", tags=["games"])
 
 
-def _duration_seconds_expr(db: Session):
-    if db.bind and db.bind.dialect.name == "sqlite":
-        return (func.julianday(ActivitySession.ended_at) - func.julianday(ActivitySession.started_at)) * 86400
-    return func.extract("epoch", ActivitySession.ended_at - ActivitySession.started_at)
-
-
 def _game_has_guild_data(db: Session, guild_id: int, game_id: int) -> bool:
     resolved_id = game_id
     game = db.query(Game).filter(Game.id == game_id).first()
@@ -99,7 +93,7 @@ def game_profile(
     resolved_id = resolve_canonical_game(db, game).id
 
     automatic = (
-        db.query(func.coalesce(func.sum(func.extract("epoch", ActivitySession.ended_at - ActivitySession.started_at)), 0))
+        db.query(func.coalesce(func.sum(stats_service.activity_session_duration_expr(db)), 0))
         .join(Game, Game.id == ActivitySession.game_id)
         .filter(ActivitySession.guild_id == guild_id, func.coalesce(Game.canonical_game_id, Game.id) == resolved_id, ActivitySession.ended_at.is_not(None))
         .scalar()
@@ -436,6 +430,10 @@ def set_game_visibility(
 def list_merge_suggestions(
     limit: int = Query(default=50, ge=1, le=200),
     confidence: str | None = Query(default=None),
+    # Deliberate gate (workspace _discovery/FINDINGS.md L8): there is no
+    # games-specific "manage" permission in the catalog, and merge decisions
+    # affect the global game catalog, so PERMISSIONS_MANAGE (full-admin
+    # territory) is the only available gate. Not a mis-gate.
     _: object = Depends(require_permission(PermissionCode.PERMISSIONS_MANAGE)),
     db: Session = Depends(get_db),
 ):
@@ -449,6 +447,8 @@ def list_merge_suggestions(
 def list_games_admin_catalog(
     guild_id: int = Query(default=0),
     include_hidden: bool = Query(default=True),
+    # Deliberate PERMISSIONS_MANAGE gate, same rationale as
+    # /meta/merge-suggestions above (FINDINGS L8).
     _: object = Depends(require_permission(PermissionCode.PERMISSIONS_MANAGE)),
     db: Session = Depends(get_db),
 ):

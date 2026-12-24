@@ -13,6 +13,7 @@ from app.services.session_service import (
     get_or_create_guild,
     get_or_create_user,
     start_session_if_needed,
+    sync_members_bulk,
 )
 
 logger = structlog.get_logger(__name__)
@@ -42,22 +43,30 @@ class DiscordTrackerBot(discord.Client):
             try:
                 db_guild = get_or_create_guild(db, guild.id, guild.name)
                 now = datetime.now(UTC)
-                for member in guild.members:
-                    if member.bot:
-                        continue
 
-                    user = get_or_create_user(
-                        db,
-                        db_guild.id,
+                # Bulk-sync every non-bot member with one SELECT + one commit
+                # (FINDINGS L9) instead of per-member get_or_create_user
+                # round-trips; per-event upserts elsewhere stay as they are.
+                member_payload = [
+                    (
                         member.id,
                         member.name,
                         member.display_name,
                         str(member.display_avatar.url) if member.display_avatar else None,
                     )
+                    for member in guild.members
+                    if not member.bot
+                ]
+                synced_users = sync_members_bulk(db, db_guild.id, member_payload)
+
+                for member in guild.members:
+                    if member.bot:
+                        continue
 
                     game = self._extract_game(member.activities)
                     if not game:
                         continue
+                    user = synced_users[member.id]
                     db_game = get_or_create_game(db, game["name"], game.get("application_id"), None)
                     start_session_if_needed(db, db_guild.id, user.id, db_game.id, db_game.discord_application_id, started_at=now)
             finally:

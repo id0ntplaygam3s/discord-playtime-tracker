@@ -27,7 +27,7 @@ export async function getRegistrationOptions(): Promise<RegistrationOption[]> {
   return data;
 }
 
-export async function getAccountOptions(): Promise<Array<{ user_id: number; username: string; display_name: string; status: string }>> {
+export async function getAccountOptions(): Promise<Array<{ user_id: number; username: string; display_name: string }>> {
   const { data } = await client.get('/auth/account-options');
   return data;
 }

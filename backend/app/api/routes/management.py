@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import uuid
 from datetime import UTC, datetime
 
+import structlog
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
@@ -43,6 +45,23 @@ from app.services.settings_service import get_setting
 from app.services.steam_import import fetch_steam_owned_games
 
 router = APIRouter(prefix="/management", tags=["management"])
+
+logger = structlog.get_logger(__name__)
+
+
+def _internal_error(status_code: int, context: str, detail_prefix: str, exc: BaseException) -> HTTPException:
+    """Map an unexpected exception to a generic client error (FINDINGS L6).
+
+    The raw exception text can contain SQL fragments, file paths, or upstream
+    response bodies, so it is logged server-side and never returned. A short
+    correlation id ties the client-visible message to the log record.
+    """
+    ref = uuid.uuid4().hex[:8]
+    logger.exception(detail_prefix, ref=ref, error=str(exc), context=context)
+    return HTTPException(
+        status_code=status_code,
+        detail=f"{detail_prefix} (ref {ref}); see server logs for details",
+    )
 
 
 def _create_new_custom_game(db: Session, title: str) -> Game:
@@ -559,10 +578,24 @@ def set_own_total(
     }
 
 
+MAX_CSV_UPLOAD_BYTES = 5 * 1024 * 1024  # 5 MB
+
+
 @router.post("/csv/preview")
 def csv_preview(file: UploadFile = File(...), _=Depends(require_permission(PermissionCode.IMPORTS_MANAGE))):
-    content = file.file.read()
-    rows, errors = parse_csv_preview(content)
+    # Chunked read with a hard cap (FINDINGS M4): never pull an unbounded
+    # upload into memory; anything over the cap is rejected before parsing.
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+        chunk = file.file.read(64 * 1024)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > MAX_CSV_UPLOAD_BYTES:
+            raise HTTPException(status_code=413, detail="CSV upload exceeds the 5 MB preview limit")
+        chunks.append(chunk)
+    rows, errors = parse_csv_preview(b"".join(chunks))
     return {
         "valid_rows": rows,
         "invalid_rows": [{"row_number": e.row_number, "message": e.message} for e in errors],
@@ -688,7 +721,7 @@ def csv_import(
                 tx.rollback()
             else:
                 db.rollback()
-        raise HTTPException(status_code=400, detail=f"Import failed: {exc}") from exc
+        raise _internal_error(400, "csv_import", "Import failed", exc) from exc
 
     return {"imported": imported, "errors": errors}
 
@@ -713,7 +746,7 @@ def steam_preview(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"Steam import preview failed: {exc}") from exc
+        raise _internal_error(502, "steam_preview", "Steam import preview failed", exc) from exc
 
     games = [
         {
@@ -752,7 +785,7 @@ def steam_import(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"Steam import failed: {exc}") from exc
+        raise _internal_error(502, "steam_import_fetch", "Steam import failed", exc) from exc
 
     import_tag = f"[steam-import:{preview.steam_id}]"
     imported = 0
@@ -795,7 +828,7 @@ def steam_import(
         write_audit_log(
             db,
             guild_id=guild_id,
-            action=AuditAction.csv_import,
+            action=AuditAction.steam_import,
             **audit_actor_fields(admin),
             target_user_id=payload.user_id,
             target_game_id=None,
@@ -812,6 +845,6 @@ def steam_import(
             tx.rollback()
         else:
             db.rollback()
-        raise HTTPException(status_code=400, detail=f"Steam import failed: {exc}") from exc
+        raise _internal_error(400, "steam_import_write", "Steam import failed", exc) from exc
 
     return SteamImportResponse(imported=imported, replaced=replaced, steam_id=preview.steam_id)

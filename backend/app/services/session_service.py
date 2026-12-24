@@ -43,6 +43,58 @@ def get_or_create_user(db: Session, guild_id: int, discord_user_id: int, usernam
     return user
 
 
+def sync_members_bulk(
+    db: Session,
+    guild_id: int,
+    members: list[tuple[int, str, str, str | None]],
+) -> dict[int, User]:
+    """Bulk-upsert guild members (FINDINGS L9).
+
+    ``get_or_create_user`` does one query + commit per member, which makes
+    ``on_ready`` slow on large guilds. This variant does a single SELECT for
+    the existing rows, applies all changes in memory, and commits once.
+    ``members`` is a list of ``(discord_user_id, username, display_name,
+    avatar_url)`` tuples; returns ``{discord_user_id: User}`` (ids are
+    populated — SessionLocal uses ``expire_on_commit=False``).
+    """
+    if not members:
+        return {}
+
+    discord_ids = [member[0] for member in members]
+    existing = {
+        user.discord_user_id: user
+        for user in db.query(User).filter(User.guild_id == guild_id, User.discord_user_id.in_(discord_ids)).all()
+    }
+
+    now = now_utc()
+    new_users: list[User] = []
+    result: dict[int, User] = {}
+    for discord_user_id, username, display_name, avatar_url in members:
+        user = existing.get(discord_user_id)
+        if user is None:
+            user = User(
+                guild_id=guild_id,
+                discord_user_id=discord_user_id,
+                username=username,
+                display_name=display_name,
+                avatar_url=avatar_url,
+                first_seen_at=now,
+                last_seen_at=now,
+            )
+            new_users.append(user)
+        else:
+            user.username = username
+            user.display_name = display_name
+            user.avatar_url = avatar_url
+            user.last_seen_at = now
+        result[discord_user_id] = user
+
+    if new_users:
+        db.add_all(new_users)
+    db.commit()
+    return result
+
+
 def get_or_create_guild(db: Session, discord_guild_id: int, name: str) -> Guild:
     guild = db.query(Guild).filter(Guild.discord_guild_id == discord_guild_id).first()
     if guild:
