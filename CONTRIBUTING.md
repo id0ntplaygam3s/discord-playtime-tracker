@@ -19,12 +19,12 @@ uv run --python 3.13 --with-requirements requirements.txt python -m pytest -q
 npm run lint && npm run typecheck && npm run build
 ```
 
-- The full backend suite can fail in a fresh process because of the shared
-  rate-limiter singleton (see `AGENTS.md` → "Test quirks"). Run targeted
-  tests and don't treat that as a regression from your change.
-- CI (`.github/workflows/docker.yml`) builds and pushes images but runs **no
-  tests or lint** — a green CI says nothing about the suite. Run the commands
-  above and note the result in the PR.
+- The full backend suite passes in a fresh process: an autouse fixture in
+  `backend/tests/conftest.py` isolates the shared rate-limiter singleton. If
+  you add login-ish tests, rely on that fixture (see `AGENTS.md` → Checks).
+- CI (`.github/workflows/docker.yml`) runs the same gates in its `test` job
+  before building or pushing images. Run the commands above locally anyway —
+  they are the fast check — and note the result in the PR.
 
 ## Conventions
 
@@ -50,5 +50,6 @@ npm run lint && npm run typecheck && npm run build
   could not verify in the PR description.
 - Update the README and `.env.example` when env vars, API routes or the
   dashboard change.
-- `main` is not branch-protected (the owner commits directly), but keep history
-  linear and never force-push it; outside changes go through a branch + PR.
+- `main` is branch-protected: linear history and conversation resolution are
+  required, and force-pushes and branch deletion are blocked. Outside changes
+  go through a branch + PR.
