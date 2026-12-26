@@ -1,11 +1,31 @@
 import { useEffect, useState } from 'react';
 import { approvePasswordResetRequest, approveRegistration, listPasswordResetRequests, listRegistrations, rejectRegistration } from '../api/adminApi';
+import Card from '../components/ui/Card';
+import DataTable from '../components/ui/DataTable';
+import PageHeader from '../components/ui/PageHeader';
+import { ErrorState } from '../components/ui/StateViews';
+
+type RegistrationRow = {
+  account_id: number;
+  username: string;
+  display_name: string;
+  requested_at?: string | null;
+  status: string;
+};
+
+type ResetRequestRow = {
+  request_id: number;
+  username: string;
+  display_name: string;
+  created_at?: string | null;
+};
 
 export default function RegistrationsPage() {
-  const [rows, setRows] = useState<any[]>([]);
-  const [resets, setResets] = useState<any[]>([]);
+  const [rows, setRows] = useState<RegistrationRow[]>([]);
+  const [resets, setResets] = useState<ResetRequestRow[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
 
   const load = async () => {
     setError(null);
@@ -15,6 +35,8 @@ export default function RegistrationsPage() {
       setResets(Array.isArray(resetRows) ? resetRows : []);
     } catch (err: any) {
       setError(err?.response?.data?.detail || 'Failed to load registration data');
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -53,81 +75,98 @@ export default function RegistrationsPage() {
     }
   };
 
+  if (loading && rows.length === 0 && resets.length === 0 && !error) {
+    return (
+      <div className="page-grid">
+        <PageHeader title="Registrations" subtitle="Loading…" />
+        <div className="skeleton-card" />
+      </div>
+    );
+  }
+
+  if (error && rows.length === 0 && resets.length === 0) {
+    return (
+      <div className="page-grid">
+        <PageHeader title="Registrations" />
+        <ErrorState message={error} onRetry={() => void load()} />
+      </div>
+    );
+  }
+
   return (
     <div className="page-grid">
-      <div className="panel">
-        <h2>Registrations</h2>
-        <p className="subtle">Approve or reject pending user registration requests.</p>
-      </div>
-      {error && <div className="error-box">{error}</div>}
-      {message && <div className="success-box">{message}</div>}
+      <PageHeader title="Registrations" subtitle="Approve or reject pending user registration requests." />
 
-      <div className="panel">
-        <h3>Pending Registrations</h3>
-        {rows.length === 0 ? (
-          <div className="empty">No pending registrations.</div>
-        ) : (
-          <div className="table-wrap">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Discord Username</th>
-                  <th>Display Name</th>
-                  <th>Requested</th>
-                  <th>Status</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row) => (
-                  <tr key={row.account_id}>
-                    <td>{row.username}</td>
-                    <td>{row.display_name}</td>
-                    <td>{row.requested_at ? new Date(row.requested_at).toLocaleString() : '-'}</td>
-                    <td>{row.status}</td>
-                    <td>
-                      <button type="button" onClick={() => void handleApprove(row.account_id)}>Approve</button>{' '}
-                      <button type="button" onClick={() => void handleReject(row.account_id)}>Reject</button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+      {error && (
+        <div className="error-banner" role="alert">
+          <span>{error}</span>
+        </div>
+      )}
+      {message && (
+        <div className="success-box" role="status">
+          {message}
+        </div>
+      )}
 
-      <div className="panel">
-        <h3>Password Reset Requests</h3>
-        {resets.length === 0 ? (
-          <div className="empty">No pending password reset requests.</div>
-        ) : (
-          <div className="table-wrap">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>User</th>
-                  <th>Display Name</th>
-                  <th>Requested</th>
-                  <th>Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {resets.map((row) => (
-                  <tr key={row.request_id}>
-                    <td>{row.username}</td>
-                    <td>{row.display_name}</td>
-                    <td>{row.created_at ? new Date(row.created_at).toLocaleString() : '-'}</td>
-                    <td>
-                      <button type="button" onClick={() => void handleApproveReset(row.request_id)}>Approve Reset</button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+      <Card title="Pending registrations" description={`${rows.length} pending.`}>
+        <DataTable<RegistrationRow>
+          columns={[
+            { key: 'username', header: 'Discord Username' },
+            { key: 'display_name', header: 'Display Name' },
+            {
+              key: 'requested_at',
+              header: 'Requested',
+              render: (row) => (row.requested_at ? new Date(row.requested_at).toLocaleString() : '-'),
+            },
+            { key: 'status', header: 'Status' },
+            {
+              key: 'actions',
+              header: 'Actions',
+              render: (row) => (
+                <span className="row-actions">
+                  <button type="button" className="btn btn-sm" onClick={() => void handleApprove(row.account_id)}>
+                    Approve
+                  </button>
+                  <button type="button" className="btn btn-sm" onClick={() => void handleReject(row.account_id)}>
+                    Reject
+                  </button>
+                </span>
+              ),
+            },
+          ]}
+          rows={rows}
+          rowKey={(row) => row.account_id}
+          emptyMessage="No pending registrations."
+          caption="Registration requests awaiting a decision"
+        />
+      </Card>
+
+      <Card title="Password reset requests" description={`${resets.length} pending.`}>
+        <DataTable<ResetRequestRow>
+          columns={[
+            { key: 'username', header: 'User' },
+            { key: 'display_name', header: 'Display Name' },
+            {
+              key: 'created_at',
+              header: 'Requested',
+              render: (row) => (row.created_at ? new Date(row.created_at).toLocaleString() : '-'),
+            },
+            {
+              key: 'actions',
+              header: 'Action',
+              render: (row) => (
+                <button type="button" className="btn btn-sm" onClick={() => void handleApproveReset(row.request_id)}>
+                  Approve Reset
+                </button>
+              ),
+            },
+          ]}
+          rows={resets}
+          rowKey={(row) => row.request_id}
+          emptyMessage="No pending password reset requests."
+          caption="Password reset requests awaiting approval"
+        />
+      </Card>
     </div>
   );
 }

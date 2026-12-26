@@ -24,7 +24,7 @@ export function SearchInput({ value, onChange, placeholder = 'Search...', ariaLa
   );
 }
 
-export function useSearch<T extends Record<string, unknown>>(
+export function useSearch<T extends object>(
   items: T[],
   searchFields: (keyof T)[],
   initialValue = ''

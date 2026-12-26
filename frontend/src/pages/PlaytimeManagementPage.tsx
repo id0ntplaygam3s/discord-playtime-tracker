@@ -14,6 +14,9 @@ import {
   setOwnTotal,
   setTotal,
 } from '../api/adminApi';
+import Card from '../components/ui/Card';
+import DataTable from '../components/ui/DataTable';
+import PageHeader from '../components/ui/PageHeader';
 import { formatDuration, formatSignedDuration } from '../utils/time';
 
 type OptionRow = {
@@ -191,9 +194,10 @@ export default function PlaytimeManagementPage() {
   const selectedGame = useMemo(() => games.find((g) => g.id === Number(gameId)), [games, gameId]);
   const gameLabel = useCustomGame ? customGameTitle.trim() : selectedGame?.display_name;
   const canUseSavedGame = gameId > 0;
-  const hasUnsavedCustomTarget = useCustomGame
-    && customGameTitle.trim().length > 0
-    && (selectedGame?.display_name || '').trim().toLowerCase() !== customGameTitle.trim().toLowerCase();
+  const hasUnsavedCustomTarget =
+    useCustomGame &&
+    customGameTitle.trim().length > 0 &&
+    (selectedGame?.display_name || '').trim().toLowerCase() !== customGameTitle.trim().toLowerCase();
 
   const handleManual = async (e: FormEvent) => {
     e.preventDefault();
@@ -322,21 +326,33 @@ export default function PlaytimeManagementPage() {
     }
   };
 
+  const targetReady = Boolean(userId) && (useCustomGame ? Boolean(customGameTitle.trim()) : canUseSavedGame);
+
   return (
     <div className="page-grid">
-      <div className="panel">
-        <h2>Playtime Management</h2>
-        <p className="subtle">Choose who and what to edit once, then apply manual time, adjustments, or absolute totals.</p>
+      <PageHeader
+        title="Playtime management"
+        subtitle="Choose who and what to edit once, then apply manual time, adjustments, or absolute totals."
+      />
 
-        <div className="subtle" style={{ marginTop: 8 }}>
-          Loading: {loadingUsers ? 'users...' : 'users ready'} / {loadingGames ? 'games...' : 'games ready'}
-        </div>
-
+      <Card
+        title="Target"
+        description={
+          loadingUsers || loadingGames
+            ? `Loading: ${loadingUsers ? 'users…' : 'users ready'} / ${loadingGames ? 'games…' : 'games ready'}`
+            : `Selected: ${selectedUser?.display_name || '-'} / ${gameLabel || '-'}`
+        }
+        actions={
+          <button type="button" className="btn btn-sm" onClick={() => void refreshOptions()}>
+            Refresh users/games
+          </button>
+        }
+      >
         <div className="form-row">
           {canManageAll ? (
             <>
-              <label>User</label>
-              <select value={userId} onChange={(e) => setUserId(Number(e.target.value))}>
+              <label htmlFor="pt-user">User</label>
+              <select id="pt-user" value={userId} onChange={(e) => setUserId(Number(e.target.value))}>
                 {users.length === 0 && <option value={0}>No users found</option>}
                 {users.map((u) => (
                   <option value={u.id} key={u.id}>
@@ -347,14 +363,14 @@ export default function PlaytimeManagementPage() {
             </>
           ) : (
             <>
-              <label>User</label>
-              <input value={selectedUser?.display_name || 'Current user'} disabled />
+              <label htmlFor="pt-user">User</label>
+              <input id="pt-user" value={selectedUser?.display_name || 'Current user'} disabled />
             </>
           )}
 
-          <label>Game</label>
+          <label htmlFor="pt-game">Game</label>
           {!useCustomGame ? (
-            <select value={gameId} onChange={(e) => setGameId(Number(e.target.value))}>
+            <select id="pt-game" value={gameId} onChange={(e) => setGameId(Number(e.target.value))}>
               {games.length === 0 && <option value={0}>No games found yet</option>}
               {games.map((g) => (
                 <option value={g.id} key={g.id}>
@@ -364,151 +380,255 @@ export default function PlaytimeManagementPage() {
             </select>
           ) : (
             <input
+              id="pt-game"
               value={customGameTitle}
               onChange={(e) => setCustomGameTitle(e.target.value)}
               placeholder="Custom game title"
             />
           )}
 
-          <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <label className="inline-check">
             <input type="checkbox" checked={useCustomGame} onChange={(e) => setUseCustomGame(e.target.checked)} />
             Override with custom game title
           </label>
-
-          <button type="button" onClick={() => void refreshOptions()}>
-            Refresh Users/Games
-          </button>
-        </div>
-
-        <div className="subtle" style={{ marginTop: 8 }}>
-          Selected: {selectedUser?.display_name || '-'} / {gameLabel || '-'}
         </div>
 
         {!useCustomGame && games.length === 0 && (
-          <div className="subtle" style={{ marginTop: 8 }}>
+          <div className="subtle mt-sm">
             No existing game records found. Enable custom title override to create one with your manual entry.
           </div>
         )}
-      </div>
+      </Card>
 
-      {error && <div className="error-box">{error}</div>}
-      {message && <div className="success-box">{message}</div>}
-
-      <form className="panel" onSubmit={handleManual}>
-        <h3>Add Manual Historical/Imported Time</h3>
-        <p className="subtle" style={{ marginTop: -8 }}>
-          Use this for missing past time or imports that never came from live Discord sessions.
-        </p>
-        <div className="form-grid-3">
-          <div style={{ display: 'grid', gap: 4 }}>
-            <label htmlFor="manual-hours" className="subtle">Hours</label>
-            <input id="manual-hours" type="number" min={0} value={hours} onChange={(e) => setHours(Number(e.target.value))} placeholder="0" />
-          </div>
-          <div style={{ display: 'grid', gap: 4 }}>
-            <label htmlFor="manual-minutes" className="subtle">Minutes</label>
-            <input id="manual-minutes" type="number" min={0} max={59} value={minutes} onChange={(e) => setMinutes(Number(e.target.value))} placeholder="0" />
-          </div>
-          <select value={source} onChange={(e) => setSource(e.target.value as any)}>
-            <option value="historical">Historical</option>
-            <option value="imported">Imported</option>
-            <option value="correction">Correction</option>
-          </select>
+      {error && (
+        <div className="error-banner" role="alert">
+          <span>{error}</span>
         </div>
-        <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note" />
-        <button type="submit" disabled={!userId || (!useCustomGame && !gameId) || (useCustomGame && !customGameTitle.trim())}>
-          Save Manual Playtime
-        </button>
-      </form>
-
-      <form className="panel" onSubmit={handleAdjustment}>
-        <h3>Add Adjustment</h3>
-        <p className="subtle" style={{ marginTop: -8 }}>
-          Use adjustments for quick corrections only. Positive adds time, negative subtracts time.
-        </p>
-        <div className="form-grid-4">
-          <select value={adjSign} onChange={(e) => setAdjSign(Number(e.target.value))}>
-            <option value={1}>+</option>
-            <option value={-1}>-</option>
-          </select>
-          <div style={{ display: 'grid', gap: 4 }}>
-            <label htmlFor="adjust-hours" className="subtle">Hours</label>
-            <input id="adjust-hours" type="number" min={0} value={adjHours} onChange={(e) => setAdjHours(Number(e.target.value))} placeholder="0" />
-          </div>
-          <div style={{ display: 'grid', gap: 4 }}>
-            <label htmlFor="adjust-minutes" className="subtle">Minutes</label>
-            <input id="adjust-minutes" type="number" min={0} max={59} value={adjMinutes} onChange={(e) => setAdjMinutes(Number(e.target.value))} placeholder="0" />
-          </div>
-          <input value={adjReason} onChange={(e) => setAdjReason(e.target.value)} placeholder="Reason" />
+      )}
+      {message && (
+        <div className="success-box" role="status">
+          {message}
         </div>
-        <button type="submit" disabled={!userId || (!useCustomGame && !canUseSavedGame) || (useCustomGame && !customGameTitle.trim())}>Save Adjustment</button>
-      </form>
+      )}
 
-      <form className="panel" onSubmit={handleSetTotal}>
-        <h3>Set Absolute Total</h3>
-        <p className="subtle" style={{ marginTop: -8 }}>
-          Sets final total by calculating a hidden adjustment delta; this does not rewrite existing session history.
-        </p>
-        <div className="form-grid-3">
-          <div style={{ display: 'grid', gap: 4 }}>
-            <label htmlFor="target-hours" className="subtle">Target Hours</label>
-            <input id="target-hours" type="number" min={0} value={targetHours} onChange={(e) => setTargetHours(Number(e.target.value))} placeholder="0" />
+      <section className="three-col">
+        <form className="card" onSubmit={handleManual}>
+          <div className="card-head">
+            <div className="card-head-main">
+              <h2 className="card-title">Add manual time</h2>
+              <div className="card-desc">Missing past time or imports that never came from live Discord sessions.</div>
+            </div>
           </div>
-          <div style={{ display: 'grid', gap: 4 }}>
-            <label htmlFor="target-minutes" className="subtle">Target Minutes</label>
-            <input id="target-minutes" type="number" min={0} max={59} value={targetMinutes} onChange={(e) => setTargetMinutes(Number(e.target.value))} placeholder="0" />
+          <div className="form-grid-3">
+            <div className="form-field">
+              <label htmlFor="manual-hours">Hours</label>
+              <input
+                id="manual-hours"
+                type="number"
+                min={0}
+                value={hours}
+                onChange={(e) => setHours(Number(e.target.value))}
+                placeholder="0"
+              />
+            </div>
+            <div className="form-field">
+              <label htmlFor="manual-minutes">Minutes</label>
+              <input
+                id="manual-minutes"
+                type="number"
+                min={0}
+                max={59}
+                value={minutes}
+                onChange={(e) => setMinutes(Number(e.target.value))}
+                placeholder="0"
+              />
+            </div>
+            <div className="form-field">
+              <label htmlFor="manual-source">Source</label>
+              <select id="manual-source" value={source} onChange={(e) => setSource(e.target.value as any)}>
+                <option value="historical">Historical</option>
+                <option value="imported">Imported</option>
+                <option value="correction">Correction</option>
+              </select>
+            </div>
           </div>
-          <input value={targetReason} onChange={(e) => setTargetReason(e.target.value)} placeholder="Reason" />
-        </div>
-        <button type="submit" disabled={!userId || (!useCustomGame && !canUseSavedGame) || (useCustomGame && !customGameTitle.trim())}>Apply Absolute Total</button>
-      </form>
+          <div className="form-field mt-sm">
+            <label htmlFor="manual-note">Note</label>
+            <input id="manual-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note" />
+          </div>
+          <button
+            type="submit"
+            className="btn btn-primary mt-sm"
+            disabled={!targetReady}
+          >
+            Save manual playtime
+          </button>
+        </form>
 
-      <div className="panel">
-        <h3>Recent Entries</h3>
-        <div className="subtle" style={{ marginBottom: 8 }}>
-          Showing latest manual entries and adjustments for the selected user/game.
-        </div>
-        {hasUnsavedCustomTarget && (
-          <div className="subtle" style={{ marginBottom: 8 }}>
-            Custom title mode is active. Save one manual entry first, then this table will follow that custom game.
+        <form className="card" onSubmit={handleAdjustment}>
+          <div className="card-head">
+            <div className="card-head-main">
+              <h2 className="card-title">Add adjustment</h2>
+              <div className="card-desc">Quick corrections only. Positive adds time, negative subtracts time.</div>
+            </div>
           </div>
+          <div className="form-grid-4">
+            <div className="form-field">
+              <label htmlFor="adjust-sign">Sign</label>
+              <select id="adjust-sign" value={adjSign} onChange={(e) => setAdjSign(Number(e.target.value))}>
+                <option value={1}>+</option>
+                <option value={-1}>-</option>
+              </select>
+            </div>
+            <div className="form-field">
+              <label htmlFor="adjust-hours">Hours</label>
+              <input
+                id="adjust-hours"
+                type="number"
+                min={0}
+                value={adjHours}
+                onChange={(e) => setAdjHours(Number(e.target.value))}
+                placeholder="0"
+              />
+            </div>
+            <div className="form-field">
+              <label htmlFor="adjust-minutes">Minutes</label>
+              <input
+                id="adjust-minutes"
+                type="number"
+                min={0}
+                max={59}
+                value={adjMinutes}
+                onChange={(e) => setAdjMinutes(Number(e.target.value))}
+                placeholder="0"
+              />
+            </div>
+            <div className="form-field">
+              <label htmlFor="adjust-reason">Reason</label>
+              <input id="adjust-reason" value={adjReason} onChange={(e) => setAdjReason(e.target.value)} placeholder="Reason" />
+            </div>
+          </div>
+          <button
+            type="submit"
+            className="btn btn-primary mt-sm"
+            disabled={!targetReady}
+          >
+            Save adjustment
+          </button>
+        </form>
+
+        <form className="card" onSubmit={handleSetTotal}>
+          <div className="card-head">
+            <div className="card-head-main">
+              <h2 className="card-title">Set absolute total</h2>
+              <div className="card-desc">
+                Calculates a hidden adjustment delta; existing session history is not rewritten.
+              </div>
+            </div>
+          </div>
+          <div className="form-grid-3">
+            <div className="form-field">
+              <label htmlFor="target-hours">Target hours</label>
+              <input
+                id="target-hours"
+                type="number"
+                min={0}
+                value={targetHours}
+                onChange={(e) => setTargetHours(Number(e.target.value))}
+                placeholder="0"
+              />
+            </div>
+            <div className="form-field">
+              <label htmlFor="target-minutes">Target minutes</label>
+              <input
+                id="target-minutes"
+                type="number"
+                min={0}
+                max={59}
+                value={targetMinutes}
+                onChange={(e) => setTargetMinutes(Number(e.target.value))}
+                placeholder="0"
+              />
+            </div>
+            <div className="form-field">
+              <label htmlFor="target-reason">Reason</label>
+              <input
+                id="target-reason"
+                value={targetReason}
+                onChange={(e) => setTargetReason(e.target.value)}
+                placeholder="Reason"
+              />
+            </div>
+          </div>
+          <button
+            type="submit"
+            className="btn btn-primary mt-sm"
+            disabled={!targetReady}
+          >
+            Apply absolute total
+          </button>
+        </form>
+      </section>
+
+      <Card
+        title="Recent entries"
+        description={
+          hasUnsavedCustomTarget
+            ? 'Custom title mode is active. Save one manual entry first, then this table will follow that custom game.'
+            : 'Latest manual entries and adjustments for the selected user/game.'
+        }
+      >
+        {hasUnsavedCustomTarget ? null : loadingEntries ? (
+          <div className="state-box">
+            <div className="state-box-title">Loading entries…</div>
+          </div>
+        ) : entries.length === 0 ? (
+          <div className="state-box">
+            <div className="state-box-title">No entries found for this selection.</div>
+          </div>
+        ) : (
+          <DataTable<ManualEntry>
+            columns={[
+              {
+                key: 'created_at',
+                header: 'When',
+                render: (row) => (row.created_at ? new Date(row.created_at).toLocaleString() : '-'),
+              },
+              {
+                key: 'game',
+                header: 'Game',
+                render: (row) => row.game_display_name || `#${row.game_id}`,
+              },
+              { key: 'source', header: 'Source' },
+              {
+                key: 'duration_seconds',
+                header: 'Duration',
+                align: 'right',
+                render: (row) =>
+                  row.source === 'adjustment'
+                    ? formatSignedDuration(row.duration_seconds)
+                    : formatDuration(row.duration_seconds),
+              },
+              { key: 'note', header: 'Note', render: (row) => row.note || '-' },
+              {
+                key: 'actions',
+                header: 'Action',
+                render: (row) =>
+                  row.can_delete !== false ? (
+                    <button type="button" className="btn btn-sm" onClick={() => void handleDeleteEntry(row.id)}>
+                      Delete
+                    </button>
+                  ) : (
+                    <span className="subtle">-</span>
+                  ),
+              },
+            ]}
+            rows={entries}
+            rowKey={(row) => row.row_key || `${row.entry_kind || 'manual'}-${row.id}`}
+            caption="Most recent manual entries first"
+          />
         )}
-        {!hasUnsavedCustomTarget && loadingEntries && <div className="subtle">Loading entries...</div>}
-        {!hasUnsavedCustomTarget && !loadingEntries && entries.length === 0 && <div className="empty">No entries found for this selection.</div>}
-        {!hasUnsavedCustomTarget && !loadingEntries && entries.length > 0 && (
-          <div className="table-wrap">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>When</th>
-                  <th>Game</th>
-                  <th>Source</th>
-                  <th>Duration</th>
-                  <th>Note</th>
-                  <th>Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {entries.map((entry) => (
-                  <tr key={entry.row_key || `${entry.entry_kind || 'manual'}-${entry.id}`}>
-                    <td>{entry.created_at ? new Date(entry.created_at).toLocaleString() : '-'}</td>
-                    <td>{entry.game_display_name || `#${entry.game_id}`}</td>
-                    <td>{entry.source}</td>
-                    <td>{entry.source === 'adjustment' ? formatSignedDuration(entry.duration_seconds) : formatDuration(entry.duration_seconds)}</td>
-                    <td>{entry.note || '-'}</td>
-                    <td>
-                      {entry.can_delete !== false ? (
-                        <button type="button" onClick={() => void handleDeleteEntry(entry.id)}>Delete</button>
-                      ) : (
-                        <span className="subtle">-</span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+      </Card>
     </div>
   );
 }

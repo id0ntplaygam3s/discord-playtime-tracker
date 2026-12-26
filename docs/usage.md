@@ -29,21 +29,46 @@ Password reset flow (self-hosted, no email dependency):
 
 Admin-only pages are hidden/blocked for viewer sessions.
 
-## Dashboard ranges
+## Dashboard layout
 
-The dashboard maintains independent state for:
+The dashboard keeps one shared date range and selected game in the URL
+(`range`/`from`/`to`/`game` query params), so links and reloads reproduce the
+exact view:
 
-- selected game
-- selected-game activity range
-- all-games activity range
-- activity-over-time range
+- Quick range pills: `7d`, `30d`, `YTD`, `All`, plus `More` for 90d/180d/
+  365d, custom `From`/`To` dates, and year-to-date alignment.
+- The game selector picks the game the dashboard focuses on (defaults to the
+  top-ranked game).
+- `Display options` remembers chart visibility toggles (legend, values, range
+  dates, date axis) and bucket granularity in `localStorage`; they are not
+  part of the URL.
+- `Export CSV` downloads the current dashboard slice.
+- The footer shows the running release version (`VersionChip`, served by
+  `/api/health`), updated automatically with every release.
 
-Most Played Games still defaults the selected game to the first ranked game.
-Most Active in Selected Game and Most Active Players (All Games) use independent
-date-range tabs.
+Range captions and chart captions are derived from the actual bucket data, so
+a partially elapsed range is labelled correctly (e.g. a 7d window that has
+only 3 elapsed days says so instead of implying a full week).
 
-The Games and Games Graph pages include a rows dropdown: default 50 rows, plus
-30, 100, 250 and an All option for a full overview.
+## List and chart views
+
+`Games` and `Users` pages have a `List` / `Chart` toggle (persisted per
+page in `localStorage`). The chart view renders top-N bar charts of the
+current ranking; the list view keeps the sortable table with drill-downs.
+The Games list also keeps its rows dropdown (30/50/100/250/All).
+
+## Themes
+
+Theme switcher (topbar, persisted in `localStorage`): `System` (follows the
+OS preference), `Dark`, `High-contrast`, and `Light`. All charts and pages
+are theme-aware via CSS custom properties.
+
+## Player profiles and activity
+
+- `Players` opens a profile page per player: totals, per-game breakdown,
+  recent sessions.
+- `Activity` shows the per-user activity timeline for the selected range.
+- `Compare` overlays two players' activity curves for the same range.
 
 ## Steam profile imports
 

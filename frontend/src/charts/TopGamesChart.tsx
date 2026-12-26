@@ -17,6 +17,7 @@ interface TopGamesChartProps {
   splitPlayers?: Array<{ key: string; name: string; color: string }>;
   showLegend?: boolean;
   showValues?: boolean;
+  frameless?: boolean;
 }
 
 function resolveGameId(entry: any): number {
@@ -36,7 +37,7 @@ function renderSplitTooltip({ active, label, payload, splitPlayers }: any) {
       return {
         key,
         name: player?.name || key,
-        color: player?.color || item?.color || '#cbd5e1',
+        color: player?.color || item?.color || 'var(--muted)',
         value,
       };
     })
@@ -47,10 +48,10 @@ function renderSplitTooltip({ active, label, payload, splitPlayers }: any) {
   if (rows.length === 0) return null;
 
   return (
-    <div style={{ background: '#0b1117', border: '1px solid #1f2937', padding: '8px 10px', borderRadius: 8 }}>
-      <div style={{ color: '#e2e8f0', marginBottom: 6 }}>{String(label)}</div>
+    <div style={{ background: 'var(--surface-2)', border: '1px solid var(--border)', padding: '8px 10px', borderRadius: 8 }}>
+      <div style={{ color: 'var(--text)', marginBottom: 6 }}>{String(label)}</div>
       {rows.map((row: any) => (
-        <div key={row.key} style={{ display: 'flex', gap: 8, alignItems: 'center', color: '#cbd5e1', marginBottom: 2 }}>
+        <div key={row.key} style={{ display: 'flex', gap: 8, alignItems: 'center', color: 'var(--muted)', marginBottom: 2 }}>
           <span style={{ width: 10, height: 10, borderRadius: 999, background: row.color, display: 'inline-block' }} />
           <span>{row.name}</span>
           <span style={{ marginLeft: 'auto' }}>{formatDuration(row.value)}</span>
@@ -72,6 +73,7 @@ export default function TopGamesChart({
   splitPlayers,
   showLegend = true,
   showValues = false,
+  frameless = false,
 }: TopGamesChartProps) {
   const yAxisWidth = Math.min(
     280,
@@ -109,7 +111,7 @@ export default function TopGamesChart({
           y={0}
           dy={4}
           textAnchor="end"
-          fill="#67e8f9"
+          fill="var(--accent)"
           style={{ cursor: onGameOpen ? 'pointer' : 'default', fontSize: '0.85rem', fontWeight: 600 }}
           onClick={(e) => {
             e.stopPropagation();
@@ -122,9 +124,9 @@ export default function TopGamesChart({
     );
   };
 
-  return (
-    <div className="panel">
-      <h3>{title}</h3>
+  const chart = (
+    <>
+      {title ? <h3>{title}</h3> : null}
       <ResponsiveContainer width="100%" height={height}>
         <BarChart data={chartRows} layout="vertical" margin={{ top: 8, right: 24, left: 16, bottom: 8 }} onClick={handleChartRowClick}>
           <XAxis type="number" hide />
@@ -132,7 +134,7 @@ export default function TopGamesChart({
             type="category"
             dataKey="name"
             width={yAxisWidth}
-            stroke="#A5B4FC"
+            stroke="var(--muted)"
             tick={splitMode ? true : (renderGameTick as any)}
             tickFormatter={(v) => truncate(String(v))}
           />
@@ -145,12 +147,12 @@ export default function TopGamesChart({
               return [formatDuration(Number(value || 0)), 'Total play time'];
             }}
             labelFormatter={(label) => String(label)}
-            contentStyle={{ background: '#0b1117', border: '1px solid #1f2937' }}
+            contentStyle={{ background: 'var(--surface-2)', border: '1px solid var(--border)', color: 'var(--text)' }}
             content={splitMode ? (props) => renderSplitTooltip({ ...props, splitPlayers }) : undefined}
           />
           {splitMode && splitPlayers && splitPlayers.length > 0 ? (
             <>
-              {showLegend && <Legend wrapperStyle={{ color: '#cbd5e1' }} />}
+              {showLegend && <Legend wrapperStyle={{ color: 'var(--muted)' }} />}
               {splitPlayers.map((player, idx) => (
                 <Bar
                   key={player.key}
@@ -170,7 +172,7 @@ export default function TopGamesChart({
                         const total = splitPlayers.reduce((sum, p) => sum + Number(entry[p.key] || 0), 0);
                         return total >= 1800 ? formatLabelDuration(total) : '';
                       }}
-                      fill="#cbd5e1"
+                      fill="var(--muted)"
                     />
                   )}
                 </Bar>
@@ -194,12 +196,15 @@ export default function TopGamesChart({
                 />
               ))}
               {showValues && (
-                <LabelList dataKey="total_seconds" position="right" formatter={formatLabelDuration} fill="#cbd5e1" />
+                <LabelList dataKey="total_seconds" position="right" formatter={formatLabelDuration} fill="var(--muted)" />
               )}
             </Bar>
           )}
         </BarChart>
       </ResponsiveContainer>
-    </div>
+    </>
   );
+
+  if (frameless) return chart;
+  return <div className="panel">{chart}</div>;
 }

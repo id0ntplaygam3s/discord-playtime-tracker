@@ -1,14 +1,30 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { adminResetPassword, listAdminUsers, setAccountRole, setAccountStatus, unlockAccount } from '../api/adminApi';
+import Card from '../components/ui/Card';
+import DataTable from '../components/ui/DataTable';
+import PageHeader from '../components/ui/PageHeader';
+import { SearchInput } from '../components/SearchInput';
+import { ErrorState } from '../components/ui/StateViews';
+
+type AccountRow = {
+  user_id: number;
+  account_id: number | null;
+  username: string;
+  display_name: string;
+  role?: string | null;
+  account_status?: string | null;
+  last_login_at?: string | null;
+};
 
 export default function AccountsPage() {
   const guildId = Number(import.meta.env.VITE_GUILD_ID || 0);
-  const [rows, setRows] = useState<any[]>([]);
+  const [rows, setRows] = useState<AccountRow[]>([]);
   const [search, setSearch] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [targetAccountId, setTargetAccountId] = useState<number>(0);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
 
   const load = async () => {
     setError(null);
@@ -17,6 +33,8 @@ export default function AccountsPage() {
       setRows(data || []);
     } catch (err: any) {
       setError(err?.response?.data?.detail || 'Failed to load accounts');
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -27,7 +45,7 @@ export default function AccountsPage() {
   const visibleRows = rows.filter((row) => {
     const q = search.trim().toLowerCase();
     if (!q) return true;
-    return (`${row.username} ${row.display_name}`.toLowerCase().includes(q));
+    return `${row.username} ${row.display_name}`.toLowerCase().includes(q);
   });
 
   const handleRoleChange = async (accountId: number, role: 'guest' | 'user' | 'admin') => {
@@ -75,74 +93,136 @@ export default function AccountsPage() {
     }
   };
 
+  if (loading && rows.length === 0 && !error) {
+    return (
+      <div className="page-grid">
+        <PageHeader title="Accounts" subtitle="Loading…" />
+        <div className="skeleton-card" />
+      </div>
+    );
+  }
+
+  if (error && rows.length === 0) {
+    return (
+      <div className="page-grid">
+        <PageHeader title="Accounts" />
+        <ErrorState message={error} onRetry={() => void load()} />
+      </div>
+    );
+  }
+
   return (
     <div className="page-grid">
-      <div className="panel">
-        <h2>Accounts</h2>
-        <p className="subtle">Manage account roles, status, and administrator password reset actions.</p>
-        <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search users" />
-      </div>
-      {error && <div className="error-box">{error}</div>}
-      {message && <div className="success-box">{message}</div>}
+      <PageHeader
+        title="Accounts"
+        subtitle="Manage account roles, status, and administrator password reset actions."
+        actions={<SearchInput value={search} onChange={setSearch} placeholder="Search users" ariaLabel="Search accounts" />}
+      />
 
-      <div className="panel">
-        <h3>User Accounts</h3>
-        <div className="table-wrap">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>User</th>
-                <th>Role</th>
-                <th>Status</th>
-                <th>Last Login</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {visibleRows.map((row) => (
-                <tr key={row.user_id}>
-                  <td>{row.display_name} ({row.username})</td>
-                  <td>
-                    {row.account_id ? (
-                      <select value={row.role || 'user'} onChange={(e) => void handleRoleChange(row.account_id, e.target.value as any)}>
-                        <option value="guest">Guest</option>
-                        <option value="user">User</option>
-                        <option value="admin">Admin</option>
-                      </select>
-                    ) : 'No account'}
-                  </td>
-                  <td>
-                    {row.account_id ? (
-                      <select value={row.account_status || 'pending'} onChange={(e) => void handleStatusChange(row.account_id, e.target.value as any)}>
-                        <option value="pending">Pending</option>
-                        <option value="active">Active</option>
-                        <option value="locked">Locked</option>
-                        <option value="disabled">Disabled</option>
-                      </select>
-                    ) : '-'}
-                  </td>
-                  <td>{row.last_login_at ? new Date(row.last_login_at).toLocaleString() : '-'}</td>
-                  <td>
-                    {row.account_id ? (
-                      <>
-                        <button type="button" onClick={() => void handleUnlock(row.account_id)}>Unlock</button>{' '}
-                        <button type="button" onClick={() => setTargetAccountId(row.account_id)}>Set Reset Target</button>
-                      </>
-                    ) : '-'}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      {error && (
+        <div className="error-banner" role="alert">
+          <span>{error}</span>
         </div>
-      </div>
+      )}
+      {message && (
+        <div className="success-box" role="status">
+          {message}
+        </div>
+      )}
 
-      <form className="panel" onSubmit={handleResetPassword}>
-        <h3>Administrator Reset Password</h3>
-        <p className="subtle">Target account ID: {targetAccountId || 'none selected'}</p>
-        <input type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder="New password" />
-        <button type="submit" disabled={!targetAccountId || newPassword.length < 8}>Reset Password</button>
-      </form>
+      <Card title="User accounts" description={`${visibleRows.length} of ${rows.length} shown.`}>
+        <DataTable<AccountRow>
+          columns={[
+            {
+              key: 'user',
+              header: 'User',
+              render: (row) => `${row.display_name} (${row.username})`,
+            },
+            {
+              key: 'role',
+              header: 'Role',
+              render: (row) =>
+                row.account_id ? (
+                  <select
+                    aria-label={`Role for ${row.username}`}
+                    value={row.role || 'user'}
+                    onChange={(e) => void handleRoleChange(row.account_id as number, e.target.value as 'guest' | 'user' | 'admin')}
+                  >
+                    <option value="guest">Guest</option>
+                    <option value="user">User</option>
+                    <option value="admin">Admin</option>
+                  </select>
+                ) : (
+                  'No account'
+                ),
+            },
+            {
+              key: 'status',
+              header: 'Status',
+              render: (row) =>
+                row.account_id ? (
+                  <select
+                    aria-label={`Status for ${row.username}`}
+                    value={row.account_status || 'pending'}
+                    onChange={(e) => void handleStatusChange(row.account_id as number, e.target.value as 'pending' | 'active' | 'locked' | 'disabled')}
+                  >
+                    <option value="pending">Pending</option>
+                    <option value="active">Active</option>
+                    <option value="locked">Locked</option>
+                    <option value="disabled">Disabled</option>
+                  </select>
+                ) : (
+                  '-'
+                ),
+            },
+            {
+              key: 'last_login_at',
+              header: 'Last Login',
+              render: (row) => (row.last_login_at ? new Date(row.last_login_at).toLocaleString() : '-'),
+            },
+            {
+              key: 'actions',
+              header: 'Actions',
+              render: (row) =>
+                row.account_id ? (
+                  <span className="row-actions">
+                    <button type="button" className="btn btn-sm" onClick={() => void handleUnlock(row.account_id as number)}>
+                      Unlock
+                    </button>
+                    <button type="button" className="btn btn-sm" onClick={() => setTargetAccountId(row.account_id as number)}>
+                      Set Reset Target
+                    </button>
+                  </span>
+                ) : (
+                  '-'
+                ),
+            },
+          ]}
+          rows={visibleRows}
+          rowKey={(row) => row.user_id}
+          emptyMessage="No accounts match your search."
+          caption="User accounts with role and status controls"
+        />
+      </Card>
+
+      <Card title="Administrator reset password" description={`Target account ID: ${targetAccountId || 'none selected'}`}>
+        <form onSubmit={handleResetPassword} className="form-row">
+          <label htmlFor="admin-new-password" className="inline-check">
+            New password
+            <input
+              id="admin-new-password"
+              type="password"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              placeholder="New password"
+              autoComplete="new-password"
+            />
+          </label>
+          <button type="submit" className="btn btn-primary" disabled={!targetAccountId || newPassword.length < 8}>
+            Reset Password
+          </button>
+        </form>
+      </Card>
     </div>
   );
 }

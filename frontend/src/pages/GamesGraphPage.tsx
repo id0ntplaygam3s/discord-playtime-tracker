@@ -3,17 +3,25 @@ import { useNavigate } from 'react-router-dom';
 import TopGamesChart from '../charts/TopGamesChart';
 import TopUsersChart from '../charts/TopUsersChart';
 import { getGameUsers, getTopGames } from '../api/trackerApi';
-import { RankedPlaytime } from '../types';
+import Card from '../components/ui/Card';
+import PageHeader from '../components/ui/PageHeader';
+import StatCard from '../components/StatCard';
+import ViewToggle from '../components/ui/ViewToggle';
+import { LoadingState } from '../components/ui/StateViews';
+import { GameUserPlaytime, RankedPlaytime } from '../types';
 import { formatDuration } from '../utils/time';
+
+const ROW_LIMITS = [30, 50, 100, 250, 0];
+const ALL_ROWS_LIMIT = 5000;
+const PALETTE = ['#22d3ee', '#f97316', '#4ade80', '#f43f5e', '#facc15', '#a78bfa', '#14b8a6', '#60a5fa'];
 
 export default function GamesGraphPage() {
   const navigate = useNavigate();
   const guildId = Number(import.meta.env.VITE_GUILD_ID || 0);
-  const ALL_ROWS_LIMIT = 5000;
   const [rowLimit, setRowLimit] = useState<number>(50);
   const [rows, setRows] = useState<RankedPlaytime[]>([]);
   const [selectedGameId, setSelectedGameId] = useState<number>(0);
-  const [selectedUsers, setSelectedUsers] = useState<any[]>([]);
+  const [selectedUsers, setSelectedUsers] = useState<GameUserPlaytime[]>([]);
   const [splitByPlayer, setSplitByPlayer] = useState(false);
   const [showLegend, setShowLegend] = useState(true);
   const [showValues, setShowValues] = useState(true);
@@ -21,8 +29,7 @@ export default function GamesGraphPage() {
   const [splitPlayers, setSplitPlayers] = useState<Array<{ key: string; name: string; color: string }>>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-
-  const palette = ['#22d3ee', '#f97316', '#4ade80', '#f43f5e', '#facc15', '#a78bfa', '#14b8a6', '#60a5fa'];
+  const [reloadTick, setReloadTick] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -35,18 +42,18 @@ export default function GamesGraphPage() {
           setRows(data);
           setSelectedGameId((current) => (data.some((row) => row.id === current) ? current : data[0]?.id || 0));
         }
-      } catch (err: any) {
-        if (!cancelled) setError(err?.response?.data?.detail || 'Failed to load games graph');
+      } catch (err) {
+        if (!cancelled)
+          setError((err as { response?: { data?: { detail?: string } } })?.response?.data?.detail || 'Failed to load games graph');
       } finally {
         if (!cancelled) setLoading(false);
       }
     };
-
     void load();
     return () => {
       cancelled = true;
     };
-  }, [guildId, rowLimit]);
+  }, [guildId, rowLimit, reloadTick]);
 
   useEffect(() => {
     let cancelled = false;
@@ -62,7 +69,6 @@ export default function GamesGraphPage() {
         if (!cancelled) setSelectedUsers([]);
       }
     };
-
     void loadUsers();
     return () => {
       cancelled = true;
@@ -94,7 +100,7 @@ export default function GamesGraphPage() {
         const topPlayers = [...totalsByPlayer.entries()]
           .sort((a, b) => b[1] - a[1])
           .slice(0, 6)
-          .map(([name], idx) => ({ key: `player_${idx + 1}`, name, color: palette[idx % palette.length] }));
+          .map(([name], idx) => ({ key: `player_${idx + 1}`, name, color: PALETTE[idx % PALETTE.length] }));
 
         const nextRows = breakdown.map(({ game, users }) => {
           const row: Record<string, string | number> = {
@@ -142,77 +148,99 @@ export default function GamesGraphPage() {
 
   return (
     <div className="page-grid">
-      <header className="panel graph-hero graph-hero-games">
-        <div>
-          <h2>Games (Graph)</h2>
-          <p className="subtle">Combined game playtime and player contribution breakdowns.</p>
-        </div>
-        <div className="filters">
-            <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-              Rows
-              <select value={String(rowLimit)} onChange={(e) => setRowLimit(Number(e.target.value))}>
-                <option value="30">30</option>
-                <option value="50">50</option>
-                <option value="100">100</option>
-                <option value="250">250</option>
-                <option value="0">All</option>
-              </select>
-            </label>
-            <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-              <input type="checkbox" checked={splitByPlayer} onChange={(e) => setSplitByPlayer(e.target.checked)} />
-              Split by player
-            </label>
-            <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-              <input type="checkbox" checked={showLegend} onChange={(e) => setShowLegend(e.target.checked)} disabled={!splitByPlayer} />
-              Legend
-            </label>
-            <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-              <input type="checkbox" checked={showValues} onChange={(e) => setShowValues(e.target.checked)} />
-              Values
-            </label>
-        </div>
-        <div className="graph-stats">
-          <div>
-            <span className="subtle">Games Compared</span>
-            <strong>{rows.length}</strong>
-          </div>
-          <div>
-            <span className="subtle">Total Playtime</span>
-            <strong>{formatDuration(totalSeconds)}</strong>
-          </div>
-          <div>
-            <span className="subtle">Top Game</span>
-            <strong>{topGame ? topGame.name : 'N/A'}</strong>
-          </div>
-        </div>
-      </header>
+      <PageHeader
+        title="Games chart"
+        subtitle="Combined game playtime, with an optional player-contribution breakdown."
+        actions={<ViewToggle listPath="/games" chartPath="/games-graph" />}
+      />
 
-      {loading && <div className="panel">Loading games graph...</div>}
-      {error && <div className="error-box">{error}</div>}
+      <div className="dashboard-toolbar">
+        <label className="inline-check">
+          Rows
+          <select value={String(rowLimit)} onChange={(e) => setRowLimit(Number(e.target.value))}>
+            {ROW_LIMITS.map((limit) => (
+              <option key={limit} value={limit}>
+                {limit <= 0 ? 'All' : limit}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="inline-check">
+          <input type="checkbox" checked={splitByPlayer} onChange={(e) => setSplitByPlayer(e.target.checked)} />
+          Split by player
+        </label>
+        <label className="inline-check">
+          <input
+            type="checkbox"
+            checked={showLegend}
+            onChange={(e) => setShowLegend(e.target.checked)}
+            disabled={!splitByPlayer}
+          />
+          Legend
+        </label>
+        <label className="inline-check">
+          <input type="checkbox" checked={showValues} onChange={(e) => setShowValues(e.target.checked)} />
+          Values
+        </label>
+      </div>
 
-      {!loading && !error && (
+      {error && (
+        <div className="error-banner" role="alert">
+          <span>{error}</span>
+          <button type="button" className="btn" onClick={() => setReloadTick((tick) => tick + 1)}>
+            Retry
+          </button>
+        </div>
+      )}
+
+      {loading && rows.length === 0 ? (
+        <Card>
+          <LoadingState label="Loading games chart…" />
+        </Card>
+      ) : (
         <>
-          <TopGamesChart
-            data={rows}
-            selectedGameId={selectedGameId}
-            onGameSelect={setSelectedGameId}
-            onGameOpen={(id) => navigate(`/games/${id}`)}
-            splitMode={splitByPlayer}
-            splitRows={splitRows}
-            splitPlayers={splitPlayers}
-            showLegend={showLegend}
-            showValues={showValues}
-            title={splitByPlayer ? 'All Games Comparison (Split by Player)' : 'All Games Comparison'}
-            height={Math.max(460, rows.length * 30 + 120)}
-          />
+          <section className="stat-grid" aria-label="Chart summary">
+            <StatCard label="Games compared" value={String(rows.length)} />
+            <StatCard label="Total playtime" value={formatDuration(totalSeconds)} sub="Combined, in view" />
+            <StatCard label="Top game" value={topGame ? topGame.name : '—'} sub={topGame ? formatDuration(topGame.total_seconds) : undefined} />
+          </section>
 
-          <TopUsersChart
-            data={selectedUsers}
-            title={selectedGame ? `Most Active In ${selectedGame.name}` : 'Select a game row or bar for player breakdown'}
-            height={360}
-            showValues={showValues}
-            rowColorsByName={selectedGameColors}
-          />
+          <Card
+            title={splitByPlayer ? 'All games — split by player' : 'All games comparison'}
+            description="Click a game row or bar to break it down by player."
+          >
+            <TopGamesChart
+              data={rows}
+              selectedGameId={selectedGameId}
+              onGameSelect={setSelectedGameId}
+              onGameOpen={(id) => navigate(`/games/${id}`)}
+              splitMode={splitByPlayer}
+              splitRows={splitRows}
+              splitPlayers={splitPlayers}
+              showLegend={showLegend}
+              showValues={showValues}
+              title=""
+              frameless
+              height={Math.max(460, rows.length * 30 + 120)}
+            />
+          </Card>
+
+          <Card
+            title={selectedGame ? `Most active in ${selectedGame.name}` : 'Select a game'}
+            description={selectedGame ? 'Top 12 players for the selected game.' : 'Click a game row or bar above.'}
+          >
+            {selectedUsers.length === 0 ? (
+              <LoadingState label={selectedGame ? 'No player breakdown for this game.' : 'Loading…'} />
+            ) : (
+              <TopUsersChart
+                data={selectedUsers}
+                title=""
+                height={360}
+                showValues={showValues}
+                rowColorsByName={selectedGameColors}
+              />
+            )}
+          </Card>
         </>
       )}
     </div>

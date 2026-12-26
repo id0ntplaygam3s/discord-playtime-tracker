@@ -7,17 +7,37 @@ import {
   setUserPermissionOverride,
   updateRolePermissions,
 } from '../api/adminApi';
+import Card from '../components/ui/Card';
+import DataTable, { type DataTableColumn } from '../components/ui/DataTable';
+import PageHeader from '../components/ui/PageHeader';
+import { ErrorState } from '../components/ui/StateViews';
+
+type PermissionRow = {
+  code: string;
+  description?: string;
+};
+
+type RoleRow = {
+  name: 'guest' | 'user' | 'admin';
+};
+
+type OverrideAccountRow = {
+  account_id: number;
+  username: string;
+  display_name: string;
+};
 
 export default function PermissionsPage() {
   const guildId = Number(import.meta.env.VITE_GUILD_ID || 0);
-  const [permissions, setPermissions] = useState<any[]>([]);
-  const [roles, setRoles] = useState<any[]>([]);
+  const [permissions, setPermissions] = useState<PermissionRow[]>([]);
+  const [roles, setRoles] = useState<RoleRow[]>([]);
   const [roleMatrix, setRoleMatrix] = useState<Record<string, Record<string, boolean>>>({});
-  const [accounts, setAccounts] = useState<any[]>([]);
+  const [accounts, setAccounts] = useState<OverrideAccountRow[]>([]);
   const [selectedAccountId, setSelectedAccountId] = useState<number>(0);
   const [overrides, setOverrides] = useState<Record<string, 'allow' | 'deny'>>({});
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
 
   const load = async () => {
     setError(null);
@@ -26,11 +46,17 @@ export default function PermissionsPage() {
       setPermissions(permissionsData.permissions || []);
       setRoles(permissionsData.roles || []);
       setRoleMatrix(permissionsData.role_permissions || {});
-      const usableAccounts = (accountRows || []).filter((row: any) => row.account_id);
+      const usableAccounts: OverrideAccountRow[] = ((accountRows || []) as OverrideAccountRow[]).filter(
+        (row) => row.account_id
+      );
       setAccounts(usableAccounts);
-      setSelectedAccountId((current) => (usableAccounts.some((row: any) => row.account_id === current) ? current : usableAccounts[0]?.account_id || 0));
+      setSelectedAccountId((current) =>
+        usableAccounts.some((row) => row.account_id === current) ? current : usableAccounts[0]?.account_id || 0
+      );
     } catch (err: any) {
       setError(err?.response?.data?.detail || 'Failed to load permissions');
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -60,6 +86,31 @@ export default function PermissionsPage() {
   }, [selectedAccountId]);
 
   const roleNames = useMemo(() => roles.map((r) => r.name), [roles]);
+
+  const matrixColumns = useMemo<DataTableColumn<PermissionRow>[]>(() => {
+    const base: DataTableColumn<PermissionRow>[] = [{ key: 'code', header: 'Permission' }];
+    for (const roleName of roleNames) {
+      base.push({
+        key: `role-${roleName}`,
+        header: roleName,
+        render: (row) => {
+          const checked = !!roleMatrix[roleName]?.[row.code];
+          return (
+            <label className="inline-check">
+              <input
+                type="checkbox"
+                aria-label={`${row.code} for ${roleName}`}
+                checked={checked}
+                onChange={(e) => void handleRoleToggle(roleName, row.code, e.target.checked)}
+              />
+              {checked ? 'ON' : 'OFF'}
+            </label>
+          );
+        },
+      });
+    }
+    return base;
+  }, [roleNames, roleMatrix]);
 
   const handleRoleToggle = async (roleName: 'guest' | 'user' | 'admin', permissionCode: string, next: boolean) => {
     try {
@@ -96,100 +147,106 @@ export default function PermissionsPage() {
     }
   };
 
+  if (loading && permissions.length === 0 && !error) {
+    return (
+      <div className="page-grid">
+        <PageHeader title="Permissions" subtitle="Loading…" />
+        <div className="skeleton-card" />
+      </div>
+    );
+  }
+
+  if (error && permissions.length === 0) {
+    return (
+      <div className="page-grid">
+        <PageHeader title="Permissions" />
+        <ErrorState message={error} onRetry={() => void load()} />
+      </div>
+    );
+  }
+
   return (
     <div className="page-grid">
-      <div className="panel">
-        <h2>Permissions</h2>
-        <p className="subtle">Manage role defaults and per-user overrides.</p>
-      </div>
-      {error && <div className="error-box">{error}</div>}
-      {message && <div className="success-box">{message}</div>}
-
-      <div className="panel">
-        <div className="panel-head-inline">
-          <h3>Role Permission Matrix</h3>
-          <button type="button" onClick={() => void handleResetDefaults()}>
+      <PageHeader
+        title="Permissions"
+        subtitle="Manage role defaults and per-user overrides."
+        actions={
+          <button type="button" className="btn" onClick={() => void handleResetDefaults()}>
             Reset Permissions To Default
           </button>
-        </div>
-        <div className="table-wrap">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Permission</th>
-                {roleNames.map((roleName: string) => (
-                  <th key={roleName}>{roleName}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {permissions.map((permission) => (
-                <tr key={permission.code}>
-                  <td>{permission.code}</td>
-                  {roleNames.map((roleName: 'guest' | 'user' | 'admin') => {
-                    const checked = !!roleMatrix[roleName]?.[permission.code];
-                    return (
-                      <td key={`${permission.code}-${roleName}`}>
-                        <label>
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={(e) => void handleRoleToggle(roleName, permission.code, e.target.checked)}
-                          />{' '}
-                          {checked ? 'ON' : 'OFF'}
-                        </label>
-                      </td>
-                    );
-                  })}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+        }
+      />
 
-      <div className="panel">
-        <h3>User Permission Overrides</h3>
-        <label>Select account</label>
-        <select value={selectedAccountId} onChange={(e) => setSelectedAccountId(Number(e.target.value))}>
-          <option value={0}>Choose an account</option>
-          {accounts.map((row) => (
-            <option key={row.account_id} value={row.account_id}>
-              {row.display_name} ({row.username})
-            </option>
-          ))}
-        </select>
+      {error && (
+        <div className="error-banner" role="alert">
+          <span>{error}</span>
+        </div>
+      )}
+      {message && (
+        <div className="success-box" role="status">
+          {message}
+        </div>
+      )}
+
+      <Card title="Role permission matrix" description="Defaults every role inherits before per-user overrides.">
+        <DataTable<PermissionRow>
+          columns={matrixColumns}
+          rows={permissions}
+          rowKey={(row) => row.code}
+          emptyMessage="No permissions found."
+          caption="Role permission matrix"
+        />
+      </Card>
+
+      <Card title="User permission overrides" description="Override a single account's permissions.">
+        <label className="inline-check" htmlFor="override-account">
+          Select account
+          <select
+            id="override-account"
+            value={selectedAccountId}
+            onChange={(e) => setSelectedAccountId(Number(e.target.value))}
+          >
+            <option value={0}>Choose an account</option>
+            {accounts.map((row) => (
+              <option key={row.account_id} value={row.account_id}>
+                {row.display_name} ({row.username})
+              </option>
+            ))}
+          </select>
+        </label>
 
         {selectedAccountId > 0 && (
-          <div className="table-wrap" style={{ marginTop: 10 }}>
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Permission</th>
-                  <th>Override</th>
-                </tr>
-              </thead>
-              <tbody>
-                {permissions.map((permission) => {
-                  const mode = overrides[permission.code] || 'inherit';
-                  return (
-                    <tr key={`override-${permission.code}`}>
-                      <td>{permission.code}</td>
-                      <td>
-                        <select value={mode} onChange={(e) => void handleOverrideChange(permission.code, e.target.value as any)}>
-                          <option value="inherit">Inherited</option>
-                          <option value="allow">Enabled</option>
-                          <option value="deny">Disabled</option>
-                        </select>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+          <div className="mt-sm">
+            <DataTable<PermissionRow>
+              columns={[
+                { key: 'code', header: 'Permission' },
+                {
+                  key: 'override',
+                  header: 'Override',
+                  render: (row) => {
+                    const mode = overrides[row.code] || 'inherit';
+                    return (
+                      <select
+                        aria-label={`Override for ${row.code}`}
+                        value={mode}
+                        onChange={(e) => void handleOverrideChange(row.code, e.target.value as 'inherit' | 'allow' | 'deny')}
+                      >
+                        <option value="inherit">Inherited</option>
+                        <option value="allow">Enabled</option>
+                        <option value="deny">Disabled</option>
+                      </select>
+                    );
+                  },
+                },
+              ]}
+              rows={permissions}
+              rowKey={(row) => `override-${row.code}`}
+              emptyMessage="No permissions found."
+              caption="Per-user permission overrides"
+            />
           </div>
         )}
-      </div>
+      </Card>
     </div>
   );
 }

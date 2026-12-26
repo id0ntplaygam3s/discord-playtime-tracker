@@ -8,6 +8,11 @@ WORKDIR /app
 
 RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
 
+# Release version reported by /api/health (dashboard footer chip).
+# CI passes the tag-derived version; runtime env overrides win.
+ARG APP_VERSION=1.0.0
+ENV APP_VERSION=${APP_VERSION}
+
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 

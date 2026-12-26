@@ -1,6 +1,23 @@
 import { useEffect, useState } from 'react';
 import { csvImport, csvPreview, listUsers, steamImport, steamPreview } from '../api/adminApi';
+import Card from '../components/ui/Card';
+import DataTable from '../components/ui/DataTable';
+import PageHeader from '../components/ui/PageHeader';
 import { formatDuration } from '../utils/time';
+
+type OptionRow = {
+  id: number;
+  display_name: string;
+};
+
+type CsvRow = Record<string, unknown> & {
+  row_number?: number;
+  message?: string;
+  discord_user?: string;
+  game?: string;
+  hours?: number;
+  minutes?: number;
+};
 
 interface SteamPreviewGame {
   appid: number;
@@ -17,25 +34,30 @@ interface SteamPreviewResponse {
 
 export default function ImportsPage() {
   const guildId = Number(import.meta.env.VITE_GUILD_ID || 0);
-  const [previewRows, setPreviewRows] = useState<any[]>([]);
-  const [invalidRows, setInvalidRows] = useState<any[]>([]);
+  const [previewRows, setPreviewRows] = useState<CsvRow[]>([]);
+  const [invalidRows, setInvalidRows] = useState<CsvRow[]>([]);
   const [csvImportMode, setCsvImportMode] = useState<'add' | 'overwrite'>('add');
-  const [users, setUsers] = useState<any[]>([]);
+  const [users, setUsers] = useState<OptionRow[]>([]);
   const [selectedUserId, setSelectedUserId] = useState<number>(0);
   const [steamProfile, setSteamProfile] = useState('');
   const [steamPreviewData, setSteamPreviewData] = useState<SteamPreviewResponse | null>(null);
-  const [replacePreviousSteam, setReplacePreviousSteam] = useState(true);
-  const [steamMaxGames, setSteamMaxGames] = useState(200);
+  const [replacePreviousSteam, setReplacePreviousSteam] = useState(false);
+  const [steamMaxGames, setSteamMaxGames] = useState<number>(200);
+  const [loading, setLoading] = useState(false);
+  const [busyAction, setBusyAction] = useState<'csv' | 'steam' | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    setLoading(true);
     void (async () => {
       try {
         const rows = await listUsers(guildId);
-        setUsers(rows || []);
+        setUsers((rows as OptionRow[]) || []);
       } catch {
         setUsers([]);
+      } finally {
+        setLoading(false);
       }
     })();
   }, [guildId]);
@@ -55,6 +77,7 @@ export default function ImportsPage() {
   const handleImport = async () => {
     setMessage(null);
     setError(null);
+    setBusyAction('csv');
     try {
       const result = await csvImport({
         guild_id: guildId,
@@ -64,14 +87,18 @@ export default function ImportsPage() {
       });
       setMessage(`Imported ${result.imported} rows.`);
       setPreviewRows([]);
+      setInvalidRows([]);
     } catch (err: any) {
       setError(err?.response?.data?.detail || 'Import failed');
+    } finally {
+      setBusyAction(null);
     }
   };
 
   const handleSteamPreview = async () => {
     setMessage(null);
     setError(null);
+    setBusyAction('steam');
     try {
       const data = await steamPreview({
         guild_id: guildId,
@@ -81,12 +108,15 @@ export default function ImportsPage() {
       setSteamPreviewData(data);
     } catch (err: any) {
       setError(err?.response?.data?.detail || 'Steam preview failed');
+    } finally {
+      setBusyAction(null);
     }
   };
 
   const handleSteamImport = async () => {
     setMessage(null);
     setError(null);
+    setBusyAction('steam');
     try {
       const result = await steamImport({
         guild_id: guildId,
@@ -99,115 +129,200 @@ export default function ImportsPage() {
       setSteamPreviewData(null);
     } catch (err: any) {
       setError(err?.response?.data?.detail || 'Steam import failed');
+    } finally {
+      setBusyAction(null);
     }
   };
 
   return (
     <div className="page-grid">
-      <div className="panel">
-        <h2>CSV Imports</h2>
-        <p className="subtle">Dry-run preview first, then commit in all-or-nothing mode.</p>
-        <div className="filters" style={{ marginBottom: 10 }}>
-          <label htmlFor="csv-import-mode">Import mode</label>
-          <select
-            id="csv-import-mode"
-            value={csvImportMode}
-            onChange={(e) => setCsvImportMode(e.target.value as 'add' | 'overwrite')}
-          >
-            <option value="add">Add CSV hours to existing totals</option>
-            <option value="overwrite">Overwrite total hours with CSV values</option>
-          </select>
+      <PageHeader title="Imports" subtitle="Dry-run CSV previews and Steam profile imports into manual records." />
+
+      {error && (
+        <div className="error-banner" role="alert">
+          <span>{error}</span>
         </div>
-        <input
-          type="file"
-          accept=".csv,text/csv"
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            if (file) void handlePreview(file);
-          }}
-        />
-      </div>
+      )}
+      {message && (
+        <div className="success-box" role="status">
+          {message}
+        </div>
+      )}
 
-      {error && <div className="error-box">{error}</div>}
-      {message && <div className="success-box">{message}</div>}
-
-      <div className="panel">
-        <h3>Preview</h3>
-        <div>Valid rows: {previewRows.length}</div>
-        <div>Invalid rows: {invalidRows.length}</div>
-        {invalidRows.length > 0 && (
-          <ul>
-            {invalidRows.map((row, idx) => (
-              <li key={idx}>Row {row.row_number}: {row.message}</li>
-            ))}
-          </ul>
-        )}
-        <button disabled={previewRows.length === 0 || invalidRows.length > 0} onClick={handleImport}>Import Valid Rows</button>
-      </div>
-
-      <div className="panel">
-        <h2>Steam Profile Import</h2>
-        <p className="subtle">Import historical playtime from a Steam profile into manual imported records.</p>
-
-        <div className="form-grid-3">
-          <select value={selectedUserId} onChange={(e) => setSelectedUserId(Number(e.target.value))}>
-            <option value={0}>Select Discord user</option>
-            {users.map((u) => (
-              <option key={u.id} value={u.id}>{u.display_name}</option>
-            ))}
-          </select>
+      <Card
+        title="CSV import"
+        description="Dry-run preview first, then commit in all-or-nothing mode."
+        actions={
+          <label className="inline-check">
+            Import mode
+            <select
+              id="csv-import-mode"
+              value={csvImportMode}
+              onChange={(e) => setCsvImportMode(e.target.value as 'add' | 'overwrite')}
+            >
+              <option value="add">Add CSV hours to existing totals</option>
+              <option value="overwrite">Overwrite total hours with CSV values</option>
+            </select>
+          </label>
+        }
+      >
+        <div className="form-row">
           <input
-            placeholder="Steam vanity/profile URL or SteamID64"
-            value={steamProfile}
-            onChange={(e) => setSteamProfile(e.target.value)}
+            type="file"
+            accept=".csv,text/csv"
+            aria-label="CSV file"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) void handlePreview(file);
+            }}
           />
-          <button disabled={!selectedUserId || !steamProfile.trim()} onClick={handleSteamPreview}>Preview Steam Games</button>
+          {previewRows.length > 0 && (
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => void handleImport()}
+              disabled={busyAction !== null || invalidRows.length > 0}
+            >
+              {busyAction === 'csv' ? 'Importing…' : `Import ${previewRows.length} valid rows`}
+            </button>
+          )}
+        </div>
+      </Card>
+
+      {previewRows.length > 0 || invalidRows.length > 0 ? (
+        <Card title="Preview" description={`${previewRows.length} valid · ${invalidRows.length} invalid.`}>
+          <DataTable<CsvRow>
+            columns={[
+              { key: 'discord_user', header: 'User', render: (row) => row.discord_user || String(row.discord_user_id ?? '-') },
+              { key: 'game', header: 'Game' },
+              { key: 'hours', header: 'Hours', align: 'right' },
+              { key: 'minutes', header: 'Minutes', align: 'right' },
+              { key: 'source', header: 'Source' },
+            ]}
+            rows={previewRows.slice(0, 25)}
+            rowKey={(row) => String(row.row_number ?? `${String(row.discord_user)}|${String(row.game)}`)}
+            emptyMessage="No valid rows."
+            caption="First preview rows"
+          />
+          {previewRows.length > 25 && <div className="subtle mt-sm">+ {previewRows.length - 25} more</div>}
+          {invalidRows.length > 0 && (
+            <ul className="mt-md">
+              {invalidRows.map((row, idx) => (
+                <li key={idx} className="subtle">
+                  Row {row.row_number}: {row.message}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      ) : null}
+
+      <Card
+        title="Steam profile import"
+        description="Import historical playtime from a Steam profile into manual imported records."
+      >
+        <div className="form-grid-3">
+          <div className="form-field">
+            <label htmlFor="steam-user">Discord user</label>
+            <select
+              id="steam-user"
+              value={selectedUserId}
+              onChange={(e) => setSelectedUserId(Number(e.target.value))}
+              disabled={loading}
+            >
+              <option value={0}>Select Discord user</option>
+              {users.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.display_name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="form-field">
+            <label htmlFor="steam-profile">Steam vanity/profile URL or SteamID64</label>
+            <input
+              id="steam-profile"
+              placeholder="Steam vanity/profile URL or SteamID64"
+              value={steamProfile}
+              onChange={(e) => setSteamProfile(e.target.value)}
+            />
+          </div>
+          <div className="form-field justify-end">
+            <button
+              type="button"
+              className="btn"
+              onClick={() => void handleSteamPreview()}
+              disabled={!selectedUserId || !steamProfile.trim() || busyAction !== null}
+            >
+              {busyAction === 'steam' ? 'Working…' : 'Preview Steam games'}
+            </button>
+          </div>
         </div>
 
-        <div className="form-grid-3">
-          <label>
+        <div className="form-grid-3 mt-sm">
+          <label className="inline-check">
             <input
               type="checkbox"
               checked={replacePreviousSteam}
               onChange={(e) => setReplacePreviousSteam(e.target.checked)}
-            />{' '}
+            />
             Replace previous Steam imports for this Steam profile
           </label>
-          <input
-            type="number"
-            min={1}
-            max={500}
-            value={steamMaxGames}
-            onChange={(e) => setSteamMaxGames(Number(e.target.value) || 200)}
-            placeholder="Max games"
-          />
-          <button disabled={!steamPreviewData} onClick={handleSteamImport}>Import From Steam</button>
+          <div className="form-field">
+            <label htmlFor="steam-max-games">Max games</label>
+            <input
+              id="steam-max-games"
+              type="number"
+              min={1}
+              max={500}
+              value={steamMaxGames}
+              onChange={(e) => setSteamMaxGames(Number(e.target.value) || 200)}
+              placeholder="Max games"
+            />
+          </div>
+          <div className="form-field justify-end">
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => void handleSteamImport()}
+              disabled={!steamPreviewData || busyAction !== null}
+            >
+              {busyAction === 'steam' ? 'Working…' : 'Import from Steam'}
+            </button>
+          </div>
         </div>
 
         {steamPreviewData && (
-          <div className="table-wrap" style={{ marginTop: 12 }}>
-            <div className="subtle">Steam ID: {steamPreviewData.steam_id} • Games with playtime: {steamPreviewData.total_games}</div>
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Game</th>
-                  <th>App ID</th>
-                  <th>Playtime</th>
-                </tr>
-              </thead>
-              <tbody>
-                {steamPreviewData.games.slice(0, 25).map((g) => (
-                  <tr key={g.appid}>
-                    <td>{g.name}</td>
-                    <td>{g.appid}</td>
-                    <td title={`${g.playtime_minutes} minutes`}>{formatDuration(g.playtime_minutes * 60)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="mt-md">
+            <div className="subtle">
+              Steam ID: {steamPreviewData.steam_id} • Games with playtime: {steamPreviewData.total_games}
+            </div>
+            <DataTable<SteamPreviewGame>
+              columns={[
+                { key: 'name', header: 'Game' },
+                { key: 'appid', header: 'App ID', align: 'right' },
+                {
+                  key: 'playtime',
+                  header: 'Playtime',
+                  align: 'right',
+                  render: (row) => (
+                    <span title={`${row.playtime_minutes} minutes`}>{formatDuration(row.playtime_minutes * 60)}</span>
+                  ),
+                },
+              ]}
+              rows={steamPreviewData.games.slice(0, 25)}
+              rowKey={(row) => String(row.appid)}
+              emptyMessage="No Steam games found."
+              caption="First preview rows"
+            />
+            {steamPreviewData.games.length > 25 && (
+              <div className="subtle mt-sm">
+                + {steamPreviewData.games.length - 25} more
+              </div>
+            )}
           </div>
         )}
-      </div>
+      </Card>
     </div>
   );
 }

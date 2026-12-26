@@ -2,6 +2,8 @@ services:
   discord-playtime-tracker-backend:
     build:
       context: ./backend
+      args:
+        APP_VERSION: ${APP_VERSION:-1.0.0}
 
   discord-playtime-tracker-frontend:
     build:
