@@ -216,6 +216,37 @@ a:focus-visible,
   border-color: var(--accent);
 }
 
+/* Text-trigger variant: the tip wraps the heading/label text itself instead
+   of showing an "i" glyph. Reads as normal text with a dotted underline. */
+.info-tip-text {
+  display: inline;
+  width: auto;
+  height: auto;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  font-style: inherit;
+  line-height: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  text-align: left;
+  vertical-align: baseline;
+  text-decoration: underline dotted;
+  text-decoration-color: var(--muted);
+  text-underline-offset: 3px;
+}
+
+.info-tip-text:hover,
+.info-tip-text:focus {
+  color: var(--text);
+  border-color: transparent;
+  text-decoration-color: var(--accent);
+}
+
 /* Bubble rendered through a portal with fixed positioning (see InfoTip):
    escapes scrolling tables/panels and is clamped to the viewport in JS.
    z 60 keeps background bubbles under menus (70), the topbar (75),

@@ -4,6 +4,7 @@ import relativeTime from 'dayjs/plugin/relativeTime';
 import client from '../api/client';
 import { useAppPreferences } from '../context/AppPreferencesContext';
 import Card from '../components/ui/Card';
+import InfoTip from '../components/ui/InfoTip';
 import PageHeader from '../components/ui/PageHeader';
 
 dayjs.extend(relativeTime);
@@ -81,7 +82,11 @@ export default function ActivityPage() {
       ) : (
         <>
           <Card
-            title="Currently playing"
+            title={
+              <InfoTip text="Members Discord reports as playing right now; an empty list is normal whenever nobody is online.">
+                Currently playing
+              </InfoTip>
+            }
             description={`${active.length} active ${active.length === 1 ? 'session' : 'sessions'}.`}
           >
             {active.length === 0 ? (
@@ -106,7 +111,12 @@ export default function ActivityPage() {
             )}
           </Card>
 
-          <Card title="Recent activity" description="The latest 30 start/stop events.">
+          <Card
+            title={
+              <InfoTip text="The latest 30 start/stop events across the guild, newest first.">Recent activity</InfoTip>
+            }
+            description="The latest 30 start/stop events."
+          >
             {recent.length === 0 ? (
               <div className="state-box">
                 <div className="state-box-title">No recent activity.</div>

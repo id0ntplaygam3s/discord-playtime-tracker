@@ -337,7 +337,11 @@ export default function PlaytimeManagementPage() {
       />
 
       <Card
-        title="Target"
+        title={
+          <InfoTip text="The user and game every form below edits; each entry saves against this pair. Changing it reloads the recent entries table.">
+            Target
+          </InfoTip>
+        }
         description={
           loadingUsers || loadingGames
             ? `Loading: ${loadingUsers ? 'users…' : 'users ready'} / ${loadingGames ? 'games…' : 'games ready'}`
@@ -451,11 +455,9 @@ export default function PlaytimeManagementPage() {
             </div>
             <div className="form-field">
               <label htmlFor="manual-source">
-                Source
-                <InfoTip
-                  label="About entry sources"
-                  text="How the time was recorded. Historical: known past time Discord never saw. Imported: brought in by CSV or Steam import. Correction: fixes an earlier total."
-                />
+                <InfoTip text="How the time was recorded. Historical: known past time Discord never saw. Imported: brought in by CSV or Steam import. Correction: fixes an earlier total.">
+                  Source
+                </InfoTip>
               </label>
               <select id="manual-source" value={source} onChange={(e) => setSource(e.target.value as any)}>
                 <option value="historical">Historical</option>
@@ -540,7 +542,11 @@ export default function PlaytimeManagementPage() {
           </div>
           <div className="form-grid-3">
             <div className="form-field">
-              <label htmlFor="target-hours">Target hours</label>
+              <label htmlFor="target-hours">
+                <InfoTip text="The total playtime you want this user and game to end up at; the difference from their current total is saved as an adjustment.">
+                  Target hours
+                </InfoTip>
+              </label>
               <input
                 id="target-hours"
                 type="number"
@@ -583,7 +589,11 @@ export default function PlaytimeManagementPage() {
       </section>
 
       <Card
-        title="Recent entries"
+        title={
+          <InfoTip text="Manual entries and adjustments for the selected user and game; Delete removes a single row.">
+            Recent entries
+          </InfoTip>
+        }
         description={
           hasUnsavedCustomTarget
             ? 'Custom title mode is active. Save one manual entry first, then this table will follow that custom game.'
@@ -611,10 +621,13 @@ export default function PlaytimeManagementPage() {
                 header: 'Game',
                 render: (row) => row.game_display_name || `#${row.game_id}`,
               },
-              { key: 'source', header: 'Source' },
+              {
+                key: 'source',
+                header: <InfoTip text="How the row's time was recorded: historical, imported, correction or an adjustment.">Source</InfoTip>,
+              },
               {
                 key: 'duration_seconds',
-                header: 'Duration',
+                header: <InfoTip text="Time the entry adds; adjustment rows are signed, so negative durations subtract.">Duration</InfoTip>,
                 align: 'right',
                 render: (row) =>
                   row.source === 'adjustment'

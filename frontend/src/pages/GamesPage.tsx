@@ -168,7 +168,14 @@ export default function GamesPage() {
       </div>
 
       <section className="two-col">
-        <Card title="Game totals" description="Combined automatic, historical and adjusted playtime.">
+        <Card
+          title={
+            <InfoTip text="Combined automatic, historical and adjusted playtime per game across all time. Dashboard range filters do not change this table.">
+              Game totals
+            </InfoTip>
+          }
+          description="Combined automatic, historical and adjusted playtime."
+        >
           <DataTable<RankedPlaytime>
             columns={[
               {
@@ -179,7 +186,11 @@ export default function GamesPage() {
               },
               {
                 key: 'total_seconds',
-                header: 'Total playtime',
+                header: (
+                  <InfoTip text="Combined playtime for this game across all time and all players; the dashboard range does not filter this column. Open the game for per-range figures.">
+                    Total playtime
+                  </InfoTip>
+                ),
                 align: 'right',
                 sortable: true,
                 render: (row) => formatDuration(row.total_seconds),

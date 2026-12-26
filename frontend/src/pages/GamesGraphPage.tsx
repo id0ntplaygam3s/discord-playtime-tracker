@@ -213,14 +213,9 @@ export default function GamesGraphPage() {
             <StatCard label="Games compared" value={String(rows.length)} />
             <StatCard
               label={
-                <>
-                  Total playtime{' '}
-                  <InfoTip
-                    edge
-                    label="About this total"
-                    text="Sum of only the games shown in the chart (the Rows limit) — not every game ever tracked. Raise Rows or pick All for a wider total."
-                  />
-                </>
+                <InfoTip text="Sum of only the games shown in the chart (the Rows limit) — not every game ever tracked. Raise Rows or pick All for a wider total.">
+                  Total playtime
+                </InfoTip>
               }
               value={formatDuration(totalSeconds)}
               sub="Combined, in view"
@@ -229,7 +224,11 @@ export default function GamesGraphPage() {
           </section>
 
           <Card
-            title={splitByPlayer ? 'All games — split by player' : 'All games comparison'}
+            title={
+              <InfoTip text="Ranking of games by combined playtime within the Rows limit; click a game row or bar to drill into its players.">
+                {splitByPlayer ? 'All games — split by player' : 'All games comparison'}
+              </InfoTip>
+            }
             description="Click a game row or bar to break it down by player."
           >
             <TopGamesChart

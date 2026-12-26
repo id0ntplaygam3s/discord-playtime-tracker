@@ -94,13 +94,9 @@ export default function GameProfilePage() {
       <section className="stat-grid" aria-label="Game summary">
         <StatCard
           label={
-            <>
-              Combined{' '}
-              <InfoTip
-                label="About playtime sources"
-                text="Combined = Automatic (bot-tracked sessions) + Historical (imported playtime) + Adjustments (manual corrections, which may be negative). Everything below breaks that total down by source."
-              />
-            </>
+            <InfoTip text="Combined = Automatic (bot-tracked sessions) + Historical (imported playtime) + Adjustments (manual corrections, which may be negative). Everything below breaks that total down by source.">
+              Combined
+            </InfoTip>
           }
           value={formatDuration(profile.total_seconds)}
           sub="All sources"
@@ -125,7 +121,14 @@ export default function GameProfilePage() {
       )}
 
       <section className="two-col">
-        <Card title="Top players" description="Who plays this game the most.">
+        <Card
+          title={
+            <InfoTip text="Who plays this game the most, combined across all sources and all time.">
+              Top players
+            </InfoTip>
+          }
+          description="Who plays this game the most."
+        >
           <DataTable<UserGameBreakdown>
             columns={[
               {
@@ -147,7 +150,14 @@ export default function GameProfilePage() {
           />
         </Card>
 
-        <Card title="Recent sessions" description="The latest 25 tracked sessions.">
+        <Card
+          title={
+            <InfoTip text="The latest 25 sessions for this game across all players, newest first.">
+              Recent sessions
+            </InfoTip>
+          }
+          description="The latest 25 tracked sessions."
+        >
           <DataTable<GameSession>
             columns={[
               { key: 'user', header: 'Player' },

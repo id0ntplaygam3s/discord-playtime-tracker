@@ -166,7 +166,11 @@ export default function UsersPage() {
           },
           {
             key: 'total_seconds',
-            header: <>Total playtime <InfoTip label="About total playtime" text="Combined playtime across all games and all time, straight from the leaderboard — it cannot be filtered by range here. Use Games or a player profile for per-range figures." /></>,
+            header: (
+              <InfoTip text="Combined playtime across all games and all time, straight from the leaderboard — it cannot be filtered by range here. Use Games or a player profile for per-range figures.">
+                Total playtime
+              </InfoTip>
+            ),
             align: 'right',
             sortable: true,
             render: (row) => formatDuration(totalsByUserId[row.id] || 0),
@@ -175,7 +179,11 @@ export default function UsersPage() {
             ? [
                 {
                   key: 'actions',
-                  header: 'Actions',
+                  header: (
+                    <InfoTip text="Admin only. Delete removes the player's tracked sessions, manual entries and adjustments — this cannot be undone.">
+                      Actions
+                    </InfoTip>
+                  ),
                   render: (row: UserRow) => (
                     <button type="button" className="btn" onClick={() => setPendingDelete(row)}>
                       Delete

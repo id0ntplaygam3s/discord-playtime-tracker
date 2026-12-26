@@ -132,7 +132,14 @@ export default function SettingsPage() {
         </div>
       )}
 
-      <Card title="General" description="Applied immediately across the app.">
+      <Card
+        title={
+          <InfoTip text="Runtime settings stored in the database; they take effect as soon as you change them.">
+            General
+          </InfoTip>
+        }
+        description="Applied immediately across the app."
+      >
         <div className="settings-grid">
           {editableKeys.map((key) => {
             const value = settings[key];

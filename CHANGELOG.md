@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Tooltips now explain content, not just controls: card titles, column
+  headers and concept labels ("Combined", "Shared games", "Target hours")
+  carry a dotted-underline text trigger with hover/focus/tap explanations,
+  while toolbars, checkboxes and settings keys keep the "i" button. Coverage
+  extends across every page.
+
 ## [1.4.0] - 2026-12-26
 
 ### Added

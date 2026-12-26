@@ -531,7 +531,11 @@ export default function DashboardPage() {
       )}
 
       <Card
-        title="Playing now"
+        title={
+          <InfoTip text="Members Discord reports as playing right now; an empty list is normal whenever nobody is online.">
+            Playing now
+          </InfoTip>
+        }
         description={active.length === 1 ? '1 active session' : `${active.length} active sessions`}
       >
         <CurrentSessions sessions={active} />
@@ -548,7 +552,14 @@ export default function DashboardPage() {
       </section>
 
       <section className="two-col">
-        <Card title="Top games" description="Select a game to see its players">
+        <Card
+          title={
+            <InfoTip text="Games ranked by playtime in the selected range; picking one loads its top players on the right.">
+              Top games
+            </InfoTip>
+          }
+          description="Select a game to see its players"
+        >
           <RankedList
             rows={gameRows(games)}
             selectedId={selectedGameId || null}
@@ -630,7 +641,11 @@ export default function DashboardPage() {
       </section>
 
       <Card
-        title="Activity over time"
+        title={
+          <InfoTip text="Combined playtime of all players, bucketed per day, week or month inside the selected range; the range picker above changes the window.">
+            Activity over time
+          </InfoTip>
+        }
         description={`Total playtime per ${GRANULARITY_LABEL[granularity]}${options.showRangeDates ? chartWindow : ''}`}
       >
         {chartData.length === 0 ? (

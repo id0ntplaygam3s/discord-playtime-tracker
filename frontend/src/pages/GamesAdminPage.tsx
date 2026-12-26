@@ -244,7 +244,11 @@ export default function GamesAdminPage() {
         <form className="card" onSubmit={handleRename}>
           <div className="card-head">
             <div className="card-head-main">
-              <h2 className="card-title">Rename game</h2>
+              <h2 className="card-title">
+                <InfoTip text="Changes a game record's display name; its history keeps counting under the new name.">
+                  Rename game
+                </InfoTip>
+              </h2>
               <div className="card-desc">Changes the display name shown everywhere.</div>
             </div>
           </div>
@@ -280,7 +284,11 @@ export default function GamesAdminPage() {
         <form className="card" onSubmit={handleMerge}>
           <div className="card-head">
             <div className="card-head-main">
-              <h2 className="card-title">Merge games</h2>
+              <h2 className="card-title">
+                <InfoTip text="Folds one game record into another; both histories show under the target's name. Unmerge splits them back out.">
+                  Merge games
+                </InfoTip>
+              </h2>
               <div className="card-desc">
                 Source becomes hidden and points to target as canonical. Historical records are not rewritten.
               </div>
@@ -318,7 +326,11 @@ export default function GamesAdminPage() {
         <form className="card" onSubmit={handleUnmerge}>
           <div className="card-head">
             <div className="card-head-main">
-              <h2 className="card-title">Unmerge game</h2>
+              <h2 className="card-title">
+                <InfoTip text="Splits a merged game back out; its playtime returns to its own record under its own name.">
+                  Unmerge game
+                </InfoTip>
+              </h2>
               <div className="card-desc">Restores a merged game as its own identity.</div>
             </div>
           </div>
@@ -343,7 +355,14 @@ export default function GamesAdminPage() {
         </form>
       </section>
 
-      <Card title="Merge suggestions" description={`${suggestions.length} suggestions.`}>
+      <Card
+        title={
+          <InfoTip text="Name-matching pairs that look like duplicates; the confidence column is a hint, not a verdict.">
+            Merge suggestions
+          </InfoTip>
+        }
+        description={`${suggestions.length} suggestions.`}
+      >
         <DataTable<MergeSuggestionRow>
           columns={[
             {
@@ -356,7 +375,7 @@ export default function GamesAdminPage() {
               header: 'Target',
               render: (row) => `#${row.target_game_id} ${row.target_name}`,
             },
-            { key: 'confidence', header: <>Confidence <InfoTip edge label="About confidence" text="How strongly the two names look like duplicates (high/medium/low), from name matching. It is a suggestion, not a verdict — check before merging." /></> },
+            { key: 'confidence', header: <InfoTip edge text="How strongly the two names look like duplicates (high/medium/low), from name matching. It is a suggestion, not a verdict — check before merging.">Confidence</InfoTip> },
             { key: 'reason', header: 'Reason' },
             {
               key: 'actions',
@@ -381,7 +400,7 @@ export default function GamesAdminPage() {
       </Card>
 
       <Card
-        title="Game catalog"
+        title={<InfoTip text="Every game record in the guild, including hidden and merged ones.">Game catalog</InfoTip>}
         description={`Showing ${filteredGames.length} game records (${showHidden ? 'including hidden/merged' : 'visible only'}).`}
       >
         <DataTable<AdminGameCatalogRow>
@@ -391,12 +410,12 @@ export default function GamesAdminPage() {
             { key: 'status', header: 'Status', render: (row) => (row.is_hidden ? 'hidden/merged' : 'visible') },
             {
               key: 'canonical',
-              header: <>Canonical Target <InfoTip edge label="About canonical targets" text="The game this record was merged into. Its history keeps counting, but it shows up under the canonical game's name." /></>,
+              header: <InfoTip edge text="The game this record was merged into. Its history keeps counting, but it shows up under the canonical game's name.">Canonical Target</InfoTip>,
               render: (row) => (row.canonical_game_id ? `#${row.canonical_game_id} ${row.canonical_game_name || ''}` : '-'),
             },
             {
               key: 'has_data',
-              header: <>Has Data <InfoTip edge label="About Has Data" text="Whether this game has playtime records in the guild. A 'no' means hiding or merging it loses nothing visible." /></>,
+              header: <InfoTip edge text="Whether this game has playtime records in the guild. A 'no' means hiding or merging it loses nothing visible.">Has Data</InfoTip>,
               render: (row) => (row.has_guild_data ? 'yes' : 'no'),
             },
             {
