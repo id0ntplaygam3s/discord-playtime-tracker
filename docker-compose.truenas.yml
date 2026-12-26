@@ -5,6 +5,12 @@ services:
       - ./config/.env
     volumes:
       - ./postgres_data:/var/lib/postgresql/data
+    networks:
+      default:
+        aliases:
+          # Matches docker-compose.yml: .env / docs address the DB by the
+          # pre-rename short hostname.
+          - postgres
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
       interval: 10s
@@ -36,3 +42,6 @@ services:
       discord-playtime-tracker-backend:
         condition: service_healthy
     restart: unless-stopped
+
+networks:
+  default: {}
