@@ -263,11 +263,11 @@ export default function GamesAdminPage() {
               ))}
             </select>
           </div>
-          <div className="form-field" style={{ marginTop: 'var(--space)' }}>
+          <div className="form-field mt-sm">
             <label htmlFor="rename-title">New game title</label>
             <input id="rename-title" value={renameTitle} onChange={(e) => setRenameTitle(e.target.value)} placeholder="New game title" />
           </div>
-          <button type="submit" className="btn btn-primary" style={{ marginTop: 'var(--space)' }}>
+          <button type="submit" className="btn btn-primary mt-sm">
             Apply rename
           </button>
         </form>
@@ -291,7 +291,7 @@ export default function GamesAdminPage() {
               ))}
             </select>
           </div>
-          <div className="form-field" style={{ marginTop: 'var(--space)' }}>
+          <div className="form-field mt-sm">
             <label htmlFor="merge-target">Target</label>
             <select id="merge-target" value={mergeTargetId} onChange={(e) => setMergeTargetId(Number(e.target.value))}>
               {visibleGames.map((g) => (
@@ -301,11 +301,11 @@ export default function GamesAdminPage() {
               ))}
             </select>
           </div>
-          <div className="form-field" style={{ marginTop: 'var(--space)' }}>
+          <div className="form-field mt-sm">
             <label htmlFor="merge-reason">Reason</label>
             <input id="merge-reason" value={mergeReason} onChange={(e) => setMergeReason(e.target.value)} placeholder="Reason" />
           </div>
-          <button type="submit" className="btn btn-primary" style={{ marginTop: 'var(--space)' }}>
+          <button type="submit" className="btn btn-primary mt-sm">
             Merge
           </button>
         </form>
@@ -328,11 +328,11 @@ export default function GamesAdminPage() {
               ))}
             </select>
           </div>
-          <div className="form-field" style={{ marginTop: 'var(--space)' }}>
+          <div className="form-field mt-sm">
             <label htmlFor="unmerge-reason">Reason</label>
             <input id="unmerge-reason" value={unmergeReason} onChange={(e) => setUnmergeReason(e.target.value)} placeholder="Reason" />
           </div>
-          <button type="submit" className="btn btn-primary" style={{ marginTop: 'var(--space)' }} disabled={!unmergeGameId}>
+          <button type="submit" className="btn btn-primary mt-sm" disabled={!unmergeGameId}>
             Unmerge
           </button>
         </form>
@@ -357,7 +357,7 @@ export default function GamesAdminPage() {
               key: 'actions',
               header: 'Action',
               render: (row) => (
-                <span style={{ display: 'inline-flex', gap: 8 }}>
+                <span className="row-actions">
                   <button type="button" className="btn btn-sm" onClick={() => void acceptSuggestion(row)}>
                     Merge
                   </button>

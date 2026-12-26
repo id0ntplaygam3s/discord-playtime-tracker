@@ -123,7 +123,7 @@ export default function RegistrationsPage() {
               key: 'actions',
               header: 'Actions',
               render: (row) => (
-                <span style={{ display: 'inline-flex', gap: 8 }}>
+                <span className="row-actions">
                   <button type="button" className="btn btn-sm" onClick={() => void handleApprove(row.account_id)}>
                     Approve
                   </button>

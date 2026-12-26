@@ -152,7 +152,7 @@ export default function ComparePage() {
         title="Choose players"
         description={selected.length < 2 ? 'Select at least two players to run a comparison.' : undefined}
         actions={
-          <div style={{ display: 'flex', gap: 8 }}>
+          <div className="row-actions">
             <button type="button" className="btn btn-sm" onClick={selectAll} disabled={loading}>
               Select all
             </button>
@@ -167,7 +167,7 @@ export default function ComparePage() {
         ) : (
           <>
             <SearchInput value={query} onChange={setQuery} placeholder="Search users..." ariaLabel="Search users" />
-            <div className="chip-wrap" style={{ marginTop: 10 }} role="group" aria-label="Players to compare">
+            <div className="chip-wrap mt-sm" role="group" aria-label="Players to compare">
               {filteredUsers.map((u) => (
                 <button
                   key={u.id}
@@ -182,7 +182,7 @@ export default function ComparePage() {
               ))}
               {filteredUsers.length === 0 && <div className="subtle">No players match your search.</div>}
             </div>
-            <div className="subtle" style={{ marginTop: 8 }}>
+            <div className="subtle mt-sm">
               Selected: {selectedNames.join(', ') || 'None'}
             </div>
           </>

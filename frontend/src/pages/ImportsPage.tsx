@@ -204,9 +204,9 @@ export default function ImportsPage() {
             emptyMessage="No valid rows."
             caption="First preview rows"
           />
-          {previewRows.length > 25 && <div className="subtle" style={{ marginTop: 8 }}>+ {previewRows.length - 25} more</div>}
+          {previewRows.length > 25 && <div className="subtle mt-sm">+ {previewRows.length - 25} more</div>}
           {invalidRows.length > 0 && (
-            <ul style={{ marginTop: 12 }}>
+            <ul className="mt-md">
               {invalidRows.map((row, idx) => (
                 <li key={idx} className="subtle">
                   Row {row.row_number}: {row.message}
@@ -247,7 +247,7 @@ export default function ImportsPage() {
               onChange={(e) => setSteamProfile(e.target.value)}
             />
           </div>
-          <div className="form-field" style={{ justifyContent: 'end' }}>
+          <div className="form-field justify-end">
             <button
               type="button"
               className="btn"
@@ -259,7 +259,7 @@ export default function ImportsPage() {
           </div>
         </div>
 
-        <div className="form-grid-3" style={{ marginTop: 'var(--space)' }}>
+        <div className="form-grid-3 mt-sm">
           <label className="inline-check">
             <input
               type="checkbox"
@@ -280,7 +280,7 @@ export default function ImportsPage() {
               placeholder="Max games"
             />
           </div>
-          <div className="form-field" style={{ justifyContent: 'end' }}>
+          <div className="form-field justify-end">
             <button
               type="button"
               className="btn btn-primary"
@@ -293,7 +293,7 @@ export default function ImportsPage() {
         </div>
 
         {steamPreviewData && (
-          <div style={{ marginTop: 12 }}>
+          <div className="mt-md">
             <div className="subtle">
               Steam ID: {steamPreviewData.steam_id} • Games with playtime: {steamPreviewData.total_games}
             </div>
@@ -316,7 +316,7 @@ export default function ImportsPage() {
               caption="First preview rows"
             />
             {steamPreviewData.games.length > 25 && (
-              <div className="subtle" style={{ marginTop: 8 }}>
+              <div className="subtle mt-sm">
                 + {steamPreviewData.games.length - 25} more
               </div>
             )}

@@ -394,7 +394,7 @@ export default function PlaytimeManagementPage() {
         </div>
 
         {!useCustomGame && games.length === 0 && (
-          <div className="subtle" style={{ marginTop: 8 }}>
+          <div className="subtle mt-sm">
             No existing game records found. Enable custom title override to create one with your manual entry.
           </div>
         )}
@@ -452,14 +452,13 @@ export default function PlaytimeManagementPage() {
               </select>
             </div>
           </div>
-          <div className="form-field" style={{ marginTop: 'var(--space)' }}>
+          <div className="form-field mt-sm">
             <label htmlFor="manual-note">Note</label>
             <input id="manual-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note" />
           </div>
           <button
             type="submit"
-            className="btn btn-primary"
-            style={{ marginTop: 'var(--space)' }}
+            className="btn btn-primary mt-sm"
             disabled={!targetReady}
           >
             Save manual playtime
@@ -511,8 +510,7 @@ export default function PlaytimeManagementPage() {
           </div>
           <button
             type="submit"
-            className="btn btn-primary"
-            style={{ marginTop: 'var(--space)' }}
+            className="btn btn-primary mt-sm"
             disabled={!targetReady}
           >
             Save adjustment
@@ -564,8 +562,7 @@ export default function PlaytimeManagementPage() {
           </div>
           <button
             type="submit"
-            className="btn btn-primary"
-            style={{ marginTop: 'var(--space)' }}
+            className="btn btn-primary mt-sm"
             disabled={!targetReady}
           >
             Apply absolute total

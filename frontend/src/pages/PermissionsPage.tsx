@@ -96,7 +96,7 @@ export default function PermissionsPage() {
         render: (row) => {
           const checked = !!roleMatrix[roleName]?.[row.code];
           return (
-            <label className="inline-check" style={{ gap: 6 }}>
+            <label className="inline-check">
               <input
                 type="checkbox"
                 aria-label={`${row.code} for ${roleName}`}
@@ -216,7 +216,7 @@ export default function PermissionsPage() {
         </label>
 
         {selectedAccountId > 0 && (
-          <div style={{ marginTop: 10 }}>
+          <div className="mt-sm">
             <DataTable<PermissionRow>
               columns={[
                 { key: 'code', header: 'Permission' },

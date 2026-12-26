@@ -321,8 +321,8 @@ export default function DashboardPage() {
       <div className="page-grid">
         <PageHeader title="Dashboard" subtitle="Loading…" />
         <div className="dashboard-toolbar">
-          <div className="skeleton" style={{ height: 36, width: 320, borderRadius: 8 }} />
-          <div className="skeleton" style={{ height: 36, width: 240, borderRadius: 8 }} />
+          <div className="skeleton skeleton-toolbar-btn" />
+          <div className="skeleton skeleton-toolbar-btn-sm" />
         </div>
         <section className="stat-grid">
           <div className="skeleton-card" />

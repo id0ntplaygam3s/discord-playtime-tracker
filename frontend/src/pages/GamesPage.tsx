@@ -222,7 +222,7 @@ export default function GamesPage() {
             }}
             ariaLabel="Game page activity range"
           />
-          <div style={{ marginTop: 12 }}>
+          <div className="mt-md">
             {loadingBreakdown ? (
               <LoadingState label="Loading player breakdown…" />
             ) : (

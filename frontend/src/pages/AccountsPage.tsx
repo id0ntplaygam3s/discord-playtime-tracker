@@ -185,7 +185,7 @@ export default function AccountsPage() {
               header: 'Actions',
               render: (row) =>
                 row.account_id ? (
-                  <span style={{ display: 'inline-flex', gap: 8 }}>
+                  <span className="row-actions">
                     <button type="button" className="btn btn-sm" onClick={() => void handleUnlock(row.account_id as number)}>
                       Unlock
                     </button>

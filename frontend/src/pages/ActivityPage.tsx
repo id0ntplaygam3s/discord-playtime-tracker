@@ -95,7 +95,7 @@ export default function ActivityPage() {
             ) : (
               active.map((row) => (
                 <div className="session-item" key={row.session_id}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <div className="row-center">
                     {row.avatar_url && <img src={row.avatar_url} alt="" className="avatar" loading="lazy" />}
                     <div className="session-user">{row.user_name}</div>
                   </div>
