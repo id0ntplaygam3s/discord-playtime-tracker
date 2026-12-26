@@ -20,7 +20,7 @@ export default function TopUsersChart({
   title = 'Most Active Players',
   height = 320,
   showValues = false,
-  barColor = '#22D3EE',
+  barColor = 'var(--accent)',
   rowColorsByName,
   frameless = false,
 }: TopUsersChartProps) {
@@ -38,11 +38,11 @@ export default function TopUsersChart({
       <ResponsiveContainer width="100%" height={height}>
         <BarChart data={data} layout="vertical" margin={{ top: 8, right: 24, left: 16, bottom: 8 }}>
           <XAxis type="number" hide />
-          <YAxis type="category" dataKey="name" width={yAxisWidth} stroke="#67E8F9" tickFormatter={(v) => truncate(String(v))} />
+          <YAxis type="category" dataKey="name" width={yAxisWidth} stroke="var(--muted)" tickFormatter={(v) => truncate(String(v))} />
           <Tooltip
             formatter={(value: number) => [formatDuration(value), 'Total play time']}
             labelFormatter={(label) => String(label)}
-            contentStyle={{ background: '#0b1117', border: '1px solid #1f2937' }}
+            contentStyle={{ background: 'var(--surface-2)', border: '1px solid var(--border)', color: 'var(--text)' }}
           />
           <Bar
             dataKey="total_seconds"
@@ -56,7 +56,7 @@ export default function TopUsersChart({
               <Cell key={`user-${row.id}`} fill={rowColorsByName?.[row.name] || barColor} />
             ))}
             {showValues && (
-              <LabelList dataKey="total_seconds" position="right" formatter={formatLabelDuration} fill="#cbd5e1" />
+              <LabelList dataKey="total_seconds" position="right" formatter={formatLabelDuration} fill="var(--muted)" />
             )}
           </Bar>
         </BarChart>
