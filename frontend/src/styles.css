@@ -305,6 +305,7 @@ a:focus-visible,
   gap: 6px;
 }
 
+.chip,
 .chip-link {
   display: inline-flex;
   align-items: center;
@@ -318,13 +319,21 @@ a:focus-visible,
   white-space: nowrap;
 }
 
-.chip-link:hover {
+.chip {
+  cursor: pointer;
+  font: inherit;
+  font-weight: 500;
+}
+
+.chip-link:hover,
+.chip:hover {
   color: var(--text);
   border-color: var(--border-strong);
   text-decoration: none;
 }
 
-.chip-link.is-active {
+.chip-link.is-active,
+.chip.is-active {
   background: var(--accent-soft);
   border-color: var(--accent);
   color: var(--accent-strong);
@@ -648,6 +657,13 @@ a:focus-visible,
   align-items: start;
 }
 
+.three-col {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: calc(var(--space) * 2);
+  align-items: start;
+}
+
 .split-stack {
   display: flex;
   flex-direction: column;
@@ -955,6 +971,30 @@ a:focus-visible,
   display: inline-flex;
   align-items: center;
   gap: 6px;
+}
+
+.inline-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.inline-check select {
+  min-height: 36px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.player-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
 }
 
 .custom-range-fields input {
@@ -1410,6 +1450,11 @@ table.data-table {
   background: var(--surface-2);
 }
 
+.data-table tbody tr.is-selected {
+  background: var(--accent-row);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
 .data-table tbody tr:last-child td {
   border-bottom: none;
 }
@@ -1484,6 +1529,19 @@ table.data-table {
 .form-field label {
   color: var(--muted);
   font-size: 13px;
+}
+
+.settings-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: var(--space) calc(var(--space) * 2);
+  align-items: start;
+}
+
+.settings-grid .form-field input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  align-self: flex-start;
 }
 
 /* ---------- misc legacy ---------- */
@@ -1589,6 +1647,14 @@ table.data-table {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: calc(var(--space) * 2);
+}
+
+.status-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  margin-right: 7px;
 }
 
 .graph-hero {
@@ -1743,6 +1809,7 @@ table.data-table {
 
 @media (max-width: 1100px) {
   .two-col,
+  .three-col,
   .graph-hero {
     grid-template-columns: 1fr;
   }

@@ -40,12 +40,23 @@ const viewports = [
 const desktopPages = [
   ['dashboard', '/'],
   ['games', '/games'],
+  ['games-graph', '/games-graph'],
+  ['game-profile', '/games/1'],
   ['users', '/users'],
+  ['users-graph', '/users-graph'],
+  ['user-profile', '/users/1'],
   ['compare', '/compare'],
   ['activity', '/activity'],
   ['playtime', '/playtime-management'],
   ['imports', '/imports'],
+  ['accounts', '/accounts'],
+  ['registrations', '/registrations'],
+  ['permissions', '/permissions'],
+  ['games-admin', '/games-admin'],
+  ['audit-log', '/audit-log'],
+  ['settings', '/settings'],
   ['system-status', '/system-status'],
+  ['login', '/login'],
 ];
 const mobilePages = [
   ['dashboard', '/'],
@@ -62,8 +73,8 @@ for (const vp of viewports) {
       colorScheme: theme === 'light' ? 'light' : 'dark',
     });
     const page = await ctx.newPage();
-    if (token) {
-      // Plant the token (mirrors the app's own storage).
+    // /login redirects away when a token is planted; capture it logged out.
+    if (token && name !== 'login') {
       await ctx.addInitScript((t) => {
         window.localStorage.setItem('tracker_token', t);
       }, token);
