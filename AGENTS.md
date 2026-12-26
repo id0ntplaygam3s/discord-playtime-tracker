@@ -48,9 +48,10 @@ Config drift check (report-only, not in CI): `python3 scripts/report-undocumente
 
 ## Releases
 
-- Flow: `workflow_dispatch` with a `tag` input — the `test` job gates the build, multi-arch images are pushed for the tag and `latest`, and the workflow then creates the GitHub Release with auto-generated notes (`softprops/action-gh-release`).
-- Publishing a GitHub Release manually also triggers build/push (`release: published`). Pushing a `v*` tag alone triggers nothing — there is no tag-push trigger.
-- At release time, move the `CHANGELOG.md` Unreleased entries into a new version section.
+- Pushes to `main` auto-cut a release: when `CHANGELOG.md` has Unreleased entries, the `build-and-push` job's `Prepare release` step computes the next semver from the conventional-commit subjects since the latest `v*` tag (breaking `!` -> major, `feat` -> minor, else patch), moves the Unreleased entries into a `## [X.Y.Z] - <date>` section, commits it to main (`release: vX.Y.Z [skip ci]`), tags `vX.Y.Z`, and the same run pushes the images as `vX.Y.Z` + `latest` and publishes the GitHub Release. The `release: published` event then re-runs the build for the tag (idempotent overwrite of the same image tags).
+- With nothing in Unreleased, a main push keeps the old `YYYYMMDD-<sha>` image tags and cuts no release. A hand-cut changelog section also works: the top versioned section with no GitHub Release yet gets tagged and published by the same step.
+- Manual flows are unchanged: publishing a GitHub Release manually (or `workflow_dispatch` with a `tag` input) builds for the tag and publishes the Release; pushing a `v*` tag alone still triggers nothing.
+- `Prepare release` checks out with `fetch-depth: 0` and re-points at the current `origin/main` tip before cutting, so re-runs release the current main, not a stale event checkout.
 - Pre-release checklist: backend pytest and frontend gates pass; `docker compose build` passes; `docker compose up -d` healthy; `/api/health` returns OK; guest and admin auth flows both work.
 
 ## Hard rules
@@ -79,4 +80,4 @@ Config drift check (report-only, not in CI): `python3 scripts/report-undocumente
 
 ## CI
 
-- `.github/workflows/docker.yml` builds/pushes multi-arch images to Docker Hub on push to `main`, releases, and manual dispatch; pull requests run only the gates. It has a `test` job (backend `python -m pytest -q`; frontend `npm run lint && npm run typecheck && npm run build`) that runs on pushes, pull requests, releases and dispatch; the build/push jobs declare `needs: [detect-changes, test]` and skip `pull_request` events, so PRs never build or push images. Every push to `main` rebuilds and republishes both images (date-sha + `latest` tags); `detect-changes` only narrows components for dispatch/release events.
+- `.github/workflows/docker.yml` builds/pushes multi-arch images to Docker Hub on push to `main`, releases, and manual dispatch; pull requests run only the gates. It has a `test` job (backend `python -m pytest -q`; frontend `npm run lint && npm run typecheck && npm run build`) that runs on pushes, pull requests, releases and dispatch; the build/push jobs declare `needs: [detect-changes, test]` and skip `pull_request` events, so PRs never build or push images. Every push to `main` rebuilds and republishes both images — with a versioned `vX.Y.Z` + `latest` tag pair when `Prepare release` cut a release, else `date-sha` + `latest` (see Releases); `detect-changes` only narrows components for dispatch/release events.
