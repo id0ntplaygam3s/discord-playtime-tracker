@@ -315,7 +315,12 @@ export default function DashboardPage() {
   );
 
   const playerRows = (rows: GameUserPlaytime[]) =>
-    rows.map((row) => ({ id: row.id, name: row.name, totalSeconds: row.total_seconds }));
+    rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      avatarUrl: row.avatar_url,
+      totalSeconds: row.total_seconds,
+    }));
 
   if (loading) {
     return (

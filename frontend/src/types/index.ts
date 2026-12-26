@@ -15,12 +15,14 @@ export interface OverviewStats {
 export interface RankedPlaytime {
   id: number;
   name: string;
+  avatar_url?: string | null;
   total_seconds: number;
 }
 
 export interface GameUserPlaytime {
   id: number;
   name: string;
+  avatar_url?: string | null;
   total_seconds: number;
 }
 
@@ -120,6 +122,7 @@ export interface SystemStatus {
 export interface UserGameBreakdown {
   id: number;
   name: string;
+  avatar_url?: string | null;
   total_seconds: number;
 }
 

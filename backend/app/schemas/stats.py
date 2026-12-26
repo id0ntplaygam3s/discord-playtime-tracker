@@ -20,6 +20,7 @@ class OverviewStats(BaseModel):
 class RankedPlaytime(BaseModel):
     id: int
     name: str
+    avatar_url: str | None = None
     total_seconds: int
 
 
