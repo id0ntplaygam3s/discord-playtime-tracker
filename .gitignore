@@ -26,3 +26,7 @@ Thumbs.db
 
 # Local agent state
 .opencode/
+
+# playwright artifacts
+frontend/test-results/
+frontend/playwright-report/
