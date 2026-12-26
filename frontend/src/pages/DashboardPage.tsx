@@ -1,499 +1,632 @@
-import { useEffect, useMemo, useState, useCallback } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dayjs from 'dayjs';
-import { getGameUsers, getTopGames } from '../api/trackerApi';
-import ActivityLineChart from '../charts/ActivityLineChart';
-import TopGamesChart from '../charts/TopGamesChart';
-import TopUsersChart from '../charts/TopUsersChart';
+import relativeTime from 'dayjs/plugin/relativeTime';
+import { Link, useSearchParams } from 'react-router-dom';
+import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { getGameProfile, getGameUsers } from '../api/trackerApi';
 import CurrentSessions from '../components/CurrentSessions';
-import DateRangeTabs from '../components/DateRangeTabs';
 import StatCard from '../components/StatCard';
-import { SkeletonCard, SkeletonGraph, StatCardSkeleton } from '../components/SkeletonLoader';
-import { useAppPreferences } from '../context/AppPreferencesContext';
-import { useDashboardData } from '../hooks/useDashboardData';
 import { useToast } from '../components/ToastProvider';
-import { DateRangeKey, RankedPlaytime } from '../types';
-import { activityRangeOptions, allGamesRangeOptions, selectedGameRangeOptions } from '../utils/dateRanges';
+import Card from '../components/ui/Card';
+import PageHeader from '../components/ui/PageHeader';
+import RankedList, { SplitPlayer } from '../components/ui/RankedList';
+import { EmptyStateBox, ErrorState, LoadingState } from '../components/ui/StateViews';
+import { useAppPreferences } from '../context/AppPreferencesContext';
+import { customParams, useDashboardData } from '../hooks/useDashboardData';
+import { useDisplayOptions } from '../hooks/useDisplayOptions';
+import { GameUserPlaytime, RankedPlaytime } from '../types';
+import { GRANULARITY_LABEL, formatBucketLabel, granularityForRange } from '../utils/chartGranularity';
+import { rangeWindowLabel } from '../utils/rangeWindow';
 import { formatDuration } from '../utils/time';
 
-function describeRangeWindow(range: DateRangeKey, from?: string, to?: string): string {
-  const today = dayjs().endOf('day');
-  if (range === 'all') return 'All time';
-  if (range === 'ytd') return `${dayjs().startOf('year').format('DD MMM YYYY')} -> ${today.format('DD MMM YYYY')}`;
-  if (range === 'custom') {
-    if (from && to) return `${dayjs(from).format('DD MMM YYYY')} -> ${dayjs(to).format('DD MMM YYYY')}`;
-    if (from) return `${dayjs(from).format('DD MMM YYYY')} -> now`;
-    if (to) return `up to ${dayjs(to).format('DD MMM YYYY')}`;
-    return 'Custom range';
-  }
-  const days = Number(range.replace('d', ''));
-  if (Number.isNaN(days) || days <= 0) return 'Range selected';
-  const start = today.subtract(days - 1, 'day').startOf('day');
-  return `${start.format('DD MMM YYYY')} -> ${today.format('DD MMM YYYY')}`;
+dayjs.extend(relativeTime);
+
+const RANGE_KEYS = ['7d', '14d', '30d', '60d', '90d', '180d', '365d', 'ytd', 'all', 'custom'] as const;
+const QUICK_RANGES = ['7d', '30d', 'ytd', 'all'] as const;
+const RANGE_LABELS: Record<(typeof RANGE_KEYS)[number], string> = {
+  '7d': '7 days',
+  '14d': '14 days',
+  '30d': '30 days',
+  '60d': '60 days',
+  '90d': '90 days',
+  '180d': '6 months',
+  '365d': '365 days',
+  ytd: 'YTD',
+  all: 'All time',
+  custom: 'Custom',
+};
+type RangeKey = (typeof RANGE_KEYS)[number];
+
+const PALETTE = ['#8b9cff', '#22d3ee', '#4ade80', '#f43f5e', '#facc15', '#a78bfa'];
+const SPLIT_GAME_LIMIT = 8;
+const SPLIT_PLAYER_LIMIT = 6;
+
+type SplitSegments = Record<number, Array<{ key: string; value: number; color: string }>>;
+
+function useOutsideClose(open: boolean, close: () => void) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (event: MouseEvent) => {
+      if (ref.current && !ref.current.contains(event.target as Node)) close();
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') close();
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open, close]);
+  return ref;
 }
 
 export default function DashboardPage() {
   const guildId = Number(import.meta.env.VITE_GUILD_ID || 0);
   const { autoRefreshEnabled } = useAppPreferences();
   const { addToast } = useToast();
-  const [selectedGameId, setSelectedGameId] = useState<number>(0);
-  const [selectedGameUsers, setSelectedGameUsers] = useState<any[]>([]);
-  const [selectedGameActivityRange, setSelectedGameActivityRange] = useState<DateRangeKey>('7d');
-  const [allGamesActivityRange, setAllGamesActivityRange] = useState<DateRangeKey>('7d');
-  const [activityOverTimeRange, setActivityOverTimeRange] = useState<DateRangeKey>('7d');
-  const [selectedFrom, setSelectedFrom] = useState('');
-  const [selectedTo, setSelectedTo] = useState('');
-  const [allGamesFrom, setAllGamesFrom] = useState('');
-  const [allGamesTo, setAllGamesTo] = useState('');
-  const [activityFrom, setActivityFrom] = useState('');
-  const [activityTo, setActivityTo] = useState('');
-  const [selectedGameLoading, setSelectedGameLoading] = useState(false);
-  const [selectedGameError, setSelectedGameError] = useState<string | null>(null);
-  const [splitByPlayer, setSplitByPlayer] = useState(false);
-  const [showLegend, setShowLegend] = useState(true);
-  const [showValues, setShowValues] = useState(true);
-  const [showRangeWindow, setShowRangeWindow] = useState(true);
-  const [showDateAxis, setShowDateAxis] = useState(true);
-  const [activityTopGames, setActivityTopGames] = useState<RankedPlaytime[]>([]);
-  const [activityTopGamesLoading, setActivityTopGamesLoading] = useState(false);
-  const [activityTopGamesError, setActivityTopGamesError] = useState<string | null>(null);
-  const [splitRows, setSplitRows] = useState<Array<Record<string, string | number>>>([]);
-  const [splitPlayers, setSplitPlayers] = useState<Array<{ key: string; name: string; color: string }>>([]);
-  const [splitError, setSplitError] = useState<string | null>(null);
-  const { overview, games, users, daily, active, loading, error } = useDashboardData(
-    guildId,
-    autoRefreshEnabled,
-    allGamesActivityRange,
-    activityOverTimeRange,
-    { from: allGamesFrom ? new Date(`${allGamesFrom}T00:00:00Z`).toISOString() : undefined, to: allGamesTo ? new Date(`${allGamesTo}T23:59:59Z`).toISOString() : undefined },
-    { from: activityFrom ? new Date(`${activityFrom}T00:00:00Z`).toISOString() : undefined, to: activityTo ? new Date(`${activityTo}T23:59:59Z`).toISOString() : undefined },
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [options, setOptions] = useDisplayOptions();
+
+  const rangeParam = searchParams.get('range');
+  const rangeKey: RangeKey = (RANGE_KEYS as readonly string[]).includes(rangeParam || '')
+    ? (rangeParam as RangeKey)
+    : '7d';
+  const rangeFrom = searchParams.get('from') || undefined;
+  const rangeTo = searchParams.get('to') || undefined;
+  const selectedGameId = Number(searchParams.get('game') || 0);
+
+  const setRange = useCallback(
+    (key: RangeKey, from?: string, to?: string) => {
+      const next = new URLSearchParams(searchParams);
+      next.set('range', key);
+      if (key === 'custom') {
+        if (from) next.set('from', from);
+        else next.delete('from');
+        if (to) next.set('to', to);
+        else next.delete('to');
+      } else {
+        next.delete('from');
+        next.delete('to');
+      }
+      setSearchParams(next);
+    },
+    [searchParams, setSearchParams],
   );
 
-  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+  const setSelectedGame = useCallback(
+    (id: number) => {
+      const next = new URLSearchParams(searchParams);
+      if (id > 0) next.set('game', String(id));
+      else next.delete('game');
+      setSearchParams(next, { replace: true });
+    },
+    [searchParams, setSearchParams],
+  );
+
+  const { overview, games, users, daily, active, loading, refreshing, error, lastUpdated, reload } =
+    useDashboardData(guildId, autoRefreshEnabled, { key: rangeKey, from: rangeFrom, to: rangeTo });
+
+  const [rightView, setRightView] = useState<'this' | 'all'>('this');
+  const [thisGamePlayers, setThisGamePlayers] = useState<GameUserPlaytime[]>([]);
+  const [thisGameLoading, setThisGameLoading] = useState(false);
+  const [thisGameError, setThisGameError] = useState<string | null>(null);
+  const [splitPlayers, setSplitPlayers] = useState<SplitPlayer[]>([]);
+  const [splitSegments, setSplitSegments] = useState<SplitSegments>({});
+  const [splitError, setSplitError] = useState<string | null>(null);
+  const [gameNameCache, setGameNameCache] = useState<Record<number, string>>({});
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [displayOpen, setDisplayOpen] = useState(false);
+  const moreRef = useOutsideClose(moreOpen, () => setMoreOpen(false));
+  const displayRef = useOutsideClose(displayOpen, () => setDisplayOpen(false));
+
+  // Remember the top game as the selection so refreshes keep it (URL-stored).
+  useEffect(() => {
+    if (selectedGameId === 0 && games.length > 0) {
+      const next = new URLSearchParams(searchParams);
+      next.set('game', String(games[0].id));
+      setSearchParams(next, { replace: true });
+    }
+  }, [selectedGameId, games, searchParams, setSearchParams]);
+
+  // Resolve the selected game's name even when it fell out of the top list.
+  useEffect(() => {
+    if (!selectedGameId) return;
+    if (games.some((g) => g.id === selectedGameId)) return;
+    if (gameNameCache[selectedGameId]) return;
+    let cancelled = false;
+    getGameProfile(guildId, selectedGameId)
+      .then((profile) => {
+        if (!cancelled) setGameNameCache((cache) => ({ ...cache, [selectedGameId]: profile.display_name }));
+      })
+      .catch(() => {
+        /* keep the card title generic until it resolves */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedGameId, games, guildId, gameNameCache]);
+
+  // Top players for the selected game, range-matched (server caps at 100).
+  useEffect(() => {
+    if (!selectedGameId) {
+      setThisGamePlayers([]);
+      return;
+    }
+    let cancelled = false;
+    setThisGameLoading(true);
+    setThisGameError(null);
+    getGameUsers(guildId, selectedGameId, rangeKey, customParams({ key: rangeKey, from: rangeFrom, to: rangeTo }))
+      .then((rows) => {
+        if (!cancelled) setThisGamePlayers(rows);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setThisGamePlayers([]);
+        setThisGameError(err?.response?.data?.detail || 'Failed to load player breakdown for the selected game');
+      })
+      .finally(() => {
+        if (!cancelled) setThisGameLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [guildId, selectedGameId, rangeKey, rangeFrom, rangeTo]);
+
+  // Split-by-player segments for the top games, range-matched.
+  useEffect(() => {
+    if (!options.splitByPlayer || games.length === 0) {
+      setSplitPlayers([]);
+      setSplitSegments({});
+      setSplitError(null);
+      return;
+    }
+    let cancelled = false;
+    const targets = games.slice(0, SPLIT_GAME_LIMIT);
+    const range = { key: rangeKey, from: rangeFrom, to: rangeTo };
+    (async () => {
+      try {
+        const breakdown = await Promise.all(
+          targets.map(async (game) => ({
+            game,
+            players: await getGameUsers(guildId, game.id, rangeKey, customParams(range)),
+          })),
+        );
+        if (cancelled) return;
+        const totals = new Map<string, number>();
+        for (const item of breakdown) {
+          for (const player of item.players) {
+            totals.set(player.name, (totals.get(player.name) || 0) + player.total_seconds);
+          }
+        }
+        const top = [...totals.entries()]
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, SPLIT_PLAYER_LIMIT)
+          .map(([name], index) => ({ key: `player_${index}`, name, color: PALETTE[index % PALETTE.length] }));
+        const segments: SplitSegments = {};
+        for (const item of breakdown) {
+          segments[item.game.id] = top
+            .map((player) => ({
+              key: player.key,
+              value: item.players.find((p) => p.name === player.name)?.total_seconds || 0,
+              color: player.color,
+            }))
+            .filter((segment) => segment.value > 0);
+        }
+        setSplitPlayers(top);
+        setSplitSegments(segments);
+        setSplitError(null);
+      } catch (err) {
+        if (!cancelled) {
+          const detail = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
+          setSplitError(detail || 'Failed to build the player split for top games');
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [options.splitByPlayer, games, guildId, rangeKey, rangeFrom, rangeTo]);
+
+  const granularity = useMemo(() => granularityForRange(rangeKey), [rangeKey]);
+  const chartData = useMemo(
+    () =>
+      daily.map((point) => ({
+        label: formatBucketLabel(point.bucket, granularity),
+        seconds: point.total_seconds,
+      })),
+    [daily, granularity],
+  );
+
+  const windowLabel = rangeWindowLabel(rangeKey, rangeFrom, rangeTo);
+  const chartWindow =
+    daily.length > 0
+      ? ` · ${formatBucketLabel(daily[0].bucket, granularity)} – ${formatBucketLabel(
+          daily[daily.length - 1].bucket,
+          granularity,
+        )}`
+      : '';
+
+  const selectedGameName =
+    games.find((g) => g.id === selectedGameId)?.name || gameNameCache[selectedGameId] || null;
+
+  const subtitle = (
+    <>
+      {options.showRangeDates && <>{windowLabel} · </>}
+      {lastUpdated ? (
+        <>Updated {dayjs(lastUpdated).fromNow()}</>
+      ) : (
+        <>Loading…</>
+      )}
+      {refreshing && (
+        <>
+          {' · '}
+          <span className="inline-refresh" role="status">
+            <span className="spinner" aria-hidden="true" /> Refreshing
+          </span>
+        </>
+      )}
+    </>
+  );
 
   const handleExportCSV = useCallback(() => {
-    if (!overview || !games.length && !users.length) {
+    if (!games.length && !users.length) {
       addToast('No data to export', 'error');
       return;
     }
-
     const headers = ['Name', 'Type', 'Total Playtime (hours)', 'Total Playtime (seconds)'];
-    const gameRows = games.map((g) => [
-      g.name,
-      'Game',
-      (g.total_seconds / 3600).toFixed(2),
-      g.total_seconds.toString(),
-    ]);
-    const userRows = users.map((u) => [
-      u.name,
-      'User',
-      (u.total_seconds / 3600).toFixed(2),
-      u.total_seconds.toString(),
-    ]);
-
-    const allRows = [...gameRows, ...userRows];
-    const csvContent = [headers, ...allRows].map((row) => row.join(',')).join('\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const rows = [
+      ...games.map((g): [string, string, string, string] => [
+        g.name,
+        'Game',
+        (g.total_seconds / 3600).toFixed(2),
+        String(g.total_seconds),
+      ]),
+      ...users.map((u): [string, string, string, string] => [
+        u.name,
+        'User',
+        (u.total_seconds / 3600).toFixed(2),
+        String(u.total_seconds),
+      ]),
+    ];
+    const csv = [headers, ...rows].map((row) => row.join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
     link.download = `playtime-export-${dayjs().format('YYYY-MM-DD')}.csv`;
     link.click();
     URL.revokeObjectURL(url);
-
     addToast('Dashboard data exported successfully', 'success');
-    setLastUpdated(new Date());
-  }, [overview, games, users, addToast]);
+  }, [games, users, addToast]);
 
-  const palette = ['#22d3ee', '#f97316', '#4ade80', '#f43f5e', '#facc15', '#a78bfa', '#14b8a6', '#60a5fa'];
-
-  const totalDisplay = useMemo(() => {
-    if (!overview) return '0h';
-    return formatDuration(overview.total_combined_seconds);
-  }, [overview]);
-
-  const selectedGame = useMemo(() => {
-    const fromAllTime = games.find((g) => g.id === selectedGameId);
-    const fromTimeline = activityTopGames.find((g) => g.id === selectedGameId);
-    return fromAllTime || fromTimeline || null;
-  }, [games, activityTopGames, selectedGameId]);
-  const selectedGameTopPlayer = selectedGameUsers[0];
-  const selectedGameColors = useMemo(
-    () =>
-      splitByPlayer
-        ? splitPlayers.reduce((acc, player) => {
-            acc[player.name] = player.color;
-            return acc;
-          }, {} as Record<string, string>)
-        : undefined,
-    [splitByPlayer, splitPlayers]
+  const gameRows = useCallback(
+    (rows: RankedPlaytime[]) =>
+      rows.map((row) => ({
+        id: row.id,
+        name: row.name,
+        totalSeconds: row.total_seconds,
+        segments: options.splitByPlayer ? splitSegments[row.id] : undefined,
+      })),
+    [options.splitByPlayer, splitSegments],
   );
 
-  useEffect(() => {
-    if (activityTopGames.length > 0) {
-      setSelectedGameId(activityTopGames[0].id);
-    } else if (games.length > 0) {
-      setSelectedGameId(games[0].id);
-    } else {
-      setSelectedGameId(0);
-    }
-  }, [activityTopGames, games]);
-
-  useEffect(() => {
-    let cancelled = false;
-    const loadSelectedGameUsers = async () => {
-      if (!selectedGameId) {
-        setSelectedGameUsers([]);
-        return;
-      }
-      setSelectedGameLoading(true);
-      setSelectedGameError(null);
-      try {
-        const rows = await getGameUsers(
-          guildId,
-          selectedGameId,
-          selectedGameActivityRange,
-          selectedGameActivityRange === 'custom'
-            ? {
-                from: selectedFrom ? new Date(`${selectedFrom}T00:00:00Z`).toISOString() : undefined,
-                to: selectedTo ? new Date(`${selectedTo}T23:59:59Z`).toISOString() : undefined,
-              }
-            : undefined,
-        );
-        if (!cancelled) setSelectedGameUsers(rows.slice(0, 12));
-      } catch (err: any) {
-        if (!cancelled) {
-          setSelectedGameUsers([]);
-          setSelectedGameError(err?.response?.data?.detail || 'Failed to load player breakdown for selected game');
-        }
-      } finally {
-        if (!cancelled) setSelectedGameLoading(false);
-      }
-    };
-    void loadSelectedGameUsers();
-    return () => {
-      cancelled = true;
-    };
-  }, [guildId, selectedGameId, selectedGameActivityRange, selectedFrom, selectedTo]);
-
-  useEffect(() => {
-    let cancelled = false;
-    const buildSplitRows = async () => {
-      if (!splitByPlayer || games.length === 0) {
-        setSplitRows([]);
-        setSplitPlayers([]);
-        setSplitError(null);
-        return;
-      }
-
-      setSplitError(null);
-      try {
-        const targetGames = games.slice(0, 8);
-        const breakdown = await Promise.all(
-          targetGames.map(async (game) => ({ game, users: (await getGameUsers(guildId, game.id)).slice(0, 12) }))
-        );
-
-        const totalsByPlayer = new Map<string, number>();
-        for (const item of breakdown) {
-          for (const user of item.users) {
-            totalsByPlayer.set(user.name, (totalsByPlayer.get(user.name) || 0) + Number(user.total_seconds || 0));
-          }
-        }
-
-        const topPlayers = [...totalsByPlayer.entries()]
-          .sort((a, b) => b[1] - a[1])
-          .slice(0, 6)
-          .map(([name], idx) => ({ key: `player_${idx + 1}`, name, color: palette[idx % palette.length] }));
-
-        const rows = breakdown.map(({ game, users }) => {
-          const row: Record<string, string | number> = {
-            id: game.id,
-            name: game.name,
-            total_seconds: game.total_seconds,
-          };
-
-          for (const player of topPlayers) {
-            const found = users.find((u) => u.name === player.name);
-            row[player.key] = Number(found?.total_seconds || 0);
-          }
-
-          return row;
-        });
-
-        if (!cancelled) {
-          setSplitPlayers(topPlayers);
-          setSplitRows(rows);
-        }
-      } catch (err: any) {
-        if (!cancelled) {
-          setSplitRows([]);
-          setSplitPlayers([]);
-          setSplitError(err?.response?.data?.detail || 'Failed to build player-split game chart');
-        }
-      }
-    };
-
-    void buildSplitRows();
-    return () => {
-      cancelled = true;
-    };
-  }, [splitByPlayer, games, guildId]);
-
-  useEffect(() => {
-    let cancelled = false;
-    const loadActivityTopGames = async () => {
-      setActivityTopGamesLoading(true);
-      setActivityTopGamesError(null);
-      try {
-        const rows = await getTopGames(
-          guildId,
-          'combined',
-          10,
-          activityOverTimeRange,
-          activityOverTimeRange === 'custom'
-            ? {
-                from: activityFrom ? new Date(`${activityFrom}T00:00:00Z`).toISOString() : undefined,
-                to: activityTo ? new Date(`${activityTo}T23:59:59Z`).toISOString() : undefined,
-              }
-            : undefined,
-        );
-        if (!cancelled) setActivityTopGames(rows);
-      } catch (err: any) {
-        if (!cancelled) {
-          setActivityTopGames([]);
-          setActivityTopGamesError(err?.response?.data?.detail || 'Failed to load top games for selected timeline range');
-        }
-      } finally {
-        if (!cancelled) setActivityTopGamesLoading(false);
-      }
-    };
-
-    void loadActivityTopGames();
-    return () => {
-      cancelled = true;
-    };
-  }, [guildId, activityOverTimeRange, activityFrom, activityTo]);
+  const playerRows = (rows: GameUserPlaytime[]) =>
+    rows.map((row) => ({ id: row.id, name: row.name, totalSeconds: row.total_seconds }));
 
   if (loading) {
     return (
       <div className="page-grid">
-        <div className="stat-grid">
-          <StatCardSkeleton />
-          <StatCardSkeleton />
-          <StatCardSkeleton />
-          <StatCardSkeleton />
-          <StatCardSkeleton />
-          <StatCardSkeleton />
+        <PageHeader title="Dashboard" subtitle="Loading…" />
+        <div className="dashboard-toolbar">
+          <div className="skeleton" style={{ height: 36, width: 320, borderRadius: 8 }} />
+          <div className="skeleton" style={{ height: 36, width: 240, borderRadius: 8 }} />
         </div>
+        <section className="stat-grid">
+          <div className="skeleton-card" />
+          <div className="skeleton-card" />
+          <div className="skeleton-card" />
+        </section>
         <div className="two-col">
-          <SkeletonGraph />
-          <SkeletonCard />
+          <div className="skeleton-card" />
+          <div className="skeleton-card" />
         </div>
-        <div className="two-col dashboard-bottom">
-          <div className="split-stack">
-            <SkeletonCard />
-          </div>
-          <div className="split-stack">
-            <SkeletonCard />
-            <SkeletonCard />
-          </div>
-        </div>
+        <div className="skeleton-graph" />
       </div>
     );
   }
 
-  if (error) return <div className="panel error-box">{error}</div>;
-  if (!overview) return <div className="panel empty-state">
-    <div className="empty-state-icon">📊</div>
-    <div className="empty-state-title">No data available</div>
-    <div className="empty-state-desc">Start tracking Discord activity to see your dashboard populate.</div>
-  </div>;
+  if (error && !overview) {
+    return (
+      <div className="page-grid">
+        <PageHeader title="Dashboard" />
+        <ErrorState message={error} onRetry={reload} />
+      </div>
+    );
+  }
 
   return (
     <div className="page-grid">
-      <header className="top-row">
-        <div>
-          <h2>Discord Playtime Activity</h2>
-          <p className="subtle">
-            Total combined playtime across tracked sessions and admin-managed records.
-            {lastUpdated && (
-              <span className="last-updated">
-                {' '}· Last updated {dayjs(lastUpdated).fromNow()}
-              </span>
+      <PageHeader title="Dashboard" subtitle={subtitle} />
+
+      <div className="dashboard-toolbar">
+        <div className="range-quick" role="group" aria-label="Date range">
+          {QUICK_RANGES.map((key) => (
+            <button
+              key={key}
+              type="button"
+              className={`range-pill${rangeKey === key ? ' is-active' : ''}`}
+              aria-pressed={rangeKey === key}
+              onClick={() => setRange(key)}
+            >
+              {RANGE_LABELS[key]}
+            </button>
+          ))}
+          <div className="menu" ref={moreRef}>
+            <button
+              type="button"
+              className={`range-pill${!(QUICK_RANGES as readonly string[]).includes(rangeKey) ? ' is-active' : ''}`}
+              aria-haspopup="menu"
+              aria-expanded={moreOpen}
+              onClick={() => setMoreOpen((open) => !open)}
+            >
+              More <span aria-hidden="true">▾</span>
+            </button>
+            {moreOpen && (
+              <div className="menu-panel" role="menu">
+                <div className="menu-label">Date range</div>
+                {RANGE_KEYS.map((key) => (
+                  <button
+                    key={key}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={rangeKey === key}
+                    className="menu-check"
+                    onClick={() => {
+                      setRange(key);
+                      setMoreOpen(false);
+                    }}
+                  >
+                    {RANGE_LABELS[key]}
+                  </button>
+                ))}
+              </div>
             )}
-          </p>
+          </div>
         </div>
-        <div>
-          <h2>Discord Playtime Activity</h2>
-          <p className="subtle">Total combined playtime across tracked sessions and admin-managed records.</p>
-        </div>
-        <div className="filters">
-          <button
-            type="button"
-            className="export-btn"
-            onClick={handleExportCSV}
-            title="Export dashboard data as CSV"
-          >
+
+        <div className="toolbar-actions">
+          {rangeKey === 'custom' && (
+            <span className="custom-range-fields">
+              <label className="sr-only" htmlFor="dash-range-from">From</label>
+              <input
+                id="dash-range-from"
+                type="date"
+                value={rangeFrom || ''}
+                max={rangeTo || undefined}
+                onChange={(e) => setRange('custom', e.target.value, rangeTo)}
+              />
+              <label className="sr-only" htmlFor="dash-range-to">To</label>
+              <input
+                id="dash-range-to"
+                type="date"
+                value={rangeTo || ''}
+                min={rangeFrom || undefined}
+                onChange={(e) => setRange('custom', rangeFrom, e.target.value)}
+              />
+            </span>
+          )}
+          <div className="menu" ref={displayRef}>
+            <button
+              type="button"
+              className="btn"
+              aria-haspopup="menu"
+              aria-expanded={displayOpen}
+              onClick={() => setDisplayOpen((open) => !open)}
+            >
+              Display options <span aria-hidden="true">▾</span>
+            </button>
+            {displayOpen && (
+              <div className="menu-panel" role="menu">
+                <div className="menu-label">Dashboard display</div>
+                <label className="menu-check">
+                  <input
+                    type="checkbox"
+                    checked={options.splitByPlayer}
+                    onChange={(e) => setOptions({ splitByPlayer: e.target.checked })}
+                  />
+                  Split games by player
+                </label>
+                <label className="menu-check">
+                  <input
+                    type="checkbox"
+                    checked={options.showLegend}
+                    disabled={!options.splitByPlayer}
+                    onChange={(e) => setOptions({ showLegend: e.target.checked })}
+                  />
+                  Legend
+                </label>
+                <label className="menu-check">
+                  <input
+                    type="checkbox"
+                    checked={options.showValues}
+                    onChange={(e) => setOptions({ showValues: e.target.checked })}
+                  />
+                  Values
+                </label>
+                <label className="menu-check">
+                  <input
+                    type="checkbox"
+                    checked={options.showRangeDates}
+                    onChange={(e) => setOptions({ showRangeDates: e.target.checked })}
+                  />
+                  Show range dates
+                </label>
+                <label className="menu-check">
+                  <input
+                    type="checkbox"
+                    checked={options.showDateAxis}
+                    onChange={(e) => setOptions({ showDateAxis: e.target.checked })}
+                  />
+                  Show date axis
+                </label>
+              </div>
+            )}
+          </div>
+          <button type="button" className="btn" onClick={handleExportCSV} title="Export dashboard data as CSV">
             Export CSV
           </button>
-          <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-            <input type="checkbox" checked={splitByPlayer} onChange={(e) => setSplitByPlayer(e.target.checked)} />
-            Split games by player
-          </label>
-          <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-            <input type="checkbox" checked={showLegend} onChange={(e) => setShowLegend(e.target.checked)} disabled={!splitByPlayer} />
-            Legend
-          </label>
-          <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-            <input type="checkbox" checked={showValues} onChange={(e) => setShowValues(e.target.checked)} />
-            Values
-          </label>
-          <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-            <input type="checkbox" checked={showRangeWindow} onChange={(e) => setShowRangeWindow(e.target.checked)} />
-            Show range dates
-          </label>
         </div>
-      </header>
+      </div>
 
-      <section className="stat-grid">
-        <StatCard label="Total Playtime" value={totalDisplay} accent="red" />
-        <StatCard label="Tracked Users" value={String(overview.tracked_users)} accent="blue" />
-        <StatCard label="Games" value={String(overview.games)} accent="green" />
-        <StatCard label="Playing Now" value={String(overview.currently_playing)} accent="blue" />
-        <StatCard label="Selected Game" value={selectedGame?.name || 'None'} accent="green" />
+      {error && (
+        <div className="error-banner" role="alert">
+          <span>{error} (showing last loaded data)</span>
+          <button type="button" className="btn" onClick={reload}>
+            Retry
+          </button>
+        </div>
+      )}
+
+      <Card
+        title="Playing now"
+        description={active.length === 1 ? '1 active session' : `${active.length} active sessions`}
+      >
+        <CurrentSessions sessions={active} />
+      </Card>
+
+      <section className="stat-grid" aria-label="Range summary">
         <StatCard
-          label="Most Active In Selected"
-          value={selectedGameTopPlayer ? `${selectedGameTopPlayer.name} (${formatDuration(selectedGameTopPlayer.total_seconds)})` : 'No data'}
-          accent="red"
+          label="Total playtime"
+          value={formatDuration(overview?.total_combined_seconds ?? 0)}
+          sub={windowLabel}
         />
+        <StatCard label="Players" value={String(overview?.tracked_users ?? 0)} sub="Active in range" />
+        <StatCard label="Games" value={String(overview?.games ?? 0)} sub="Played in range" />
       </section>
 
       <section className="two-col">
-        <TopGamesChart
-          data={games}
-          selectedGameId={selectedGameId}
-          onGameSelect={(gameId) => {
-            setSelectedGameId(gameId);
-            setSelectedGameActivityRange('all');
-          }}
-          splitMode={splitByPlayer}
-          splitRows={splitRows}
-          splitPlayers={splitPlayers}
-          showLegend={showLegend}
-          showValues={showValues}
-          title={splitByPlayer ? 'Most Played Games (Split by Player)' : 'Most Played Games'}
-        />
-        <div className="panel">
-          <div className="panel-head-inline">
-            <h3>{selectedGame ? `Most Active In ${selectedGame.name}` : 'Select a game to view player split'}</h3>
-            {selectedGameLoading && (
-              <div className="inline-loader" aria-live="polite">
-                <span className="spinner" />
-                <span>Loading</span>
-              </div>
-            )}
-          </div>
-          <DateRangeTabs
-            options={selectedGameRangeOptions}
-            value={selectedGameActivityRange}
-            onChange={setSelectedGameActivityRange}
-            ariaLabel="Selected game activity range"
+        <Card title="Top games" description="Select a game to see its players">
+          <RankedList
+            rows={gameRows(games)}
+            selectedId={selectedGameId || null}
+            onSelect={setSelectedGame}
+            splitPlayers={options.splitByPlayer ? splitPlayers : []}
+            showLegend={options.splitByPlayer && options.showLegend}
+            showValues={options.showValues}
+            showAvatars={false}
+            emptyMessage="No games in this range."
           />
-          {showRangeWindow && (
-            <div className="subtle" style={{ marginTop: 8 }}>
-              Window: {describeRangeWindow(selectedGameActivityRange, selectedFrom, selectedTo)}
+          {splitError && <div className="card-error">{splitError}</div>}
+          <Link className="view-all" to="/games">
+            View all games <span aria-hidden="true">→</span>
+          </Link>
+        </Card>
+
+        <Card
+          title={selectedGameName ?? 'Top players'}
+          description={rightView === 'this' ? 'Top players' : 'Top players across all games'}
+          actions={
+            <div className="seg-toggle" role="group" aria-label="Player scope">
+              <button
+                type="button"
+                className={rightView === 'this' ? 'is-active' : ''}
+                aria-pressed={rightView === 'this'}
+                onClick={() => setRightView('this')}
+              >
+                This game
+              </button>
+              <button
+                type="button"
+                className={rightView === 'all' ? 'is-active' : ''}
+                aria-pressed={rightView === 'all'}
+                onClick={() => setRightView('all')}
+              >
+                All games
+              </button>
+            </div>
+          }
+        >
+          {rightView === 'this' ? (
+            !selectedGameId || !selectedGameName ? (
+              <EmptyStateBox
+                icon="🎮"
+                title="No game selected"
+                description="Pick a game from the top games list to see who plays it most."
+              />
+            ) : thisGameLoading ? (
+              <LoadingState label="Loading players…" />
+            ) : thisGameError ? (
+              <ErrorState message={thisGameError} title="Player breakdown failed" />
+            ) : (
+              <div className="rank-scroll">
+                <RankedList
+                  rows={playerRows(thisGamePlayers)}
+                  showValues={options.showValues}
+                  emptyMessage="No players for this game in this range."
+                />
+              </div>
+            )
+          ) : (
+            <div className="rank-scroll">
+              <RankedList
+                rows={playerRows(users)}
+                showValues={options.showValues}
+                emptyMessage="No players in this range."
+              />
             </div>
           )}
-          {selectedGameActivityRange === 'custom' && (
-            <div className="form-grid-3" style={{ marginTop: 8 }}>
-              <input type="date" value={selectedFrom} onChange={(e) => setSelectedFrom(e.target.value)} />
-              <input type="date" value={selectedTo} onChange={(e) => setSelectedTo(e.target.value)} />
-              <div className="subtle">Custom range applies to selected game breakdown.</div>
-            </div>
-          )}
-          <TopUsersChart
-            data={selectedGameUsers}
-            title=""
-            height={270}
-            showValues={showValues}
-            barColor="#22D3EE"
-            rowColorsByName={selectedGameColors}
-            frameless
-          />
-        </div>
+          <Link className="view-all" to="/users">
+            View all players <span aria-hidden="true">→</span>
+          </Link>
+        </Card>
       </section>
 
-      {selectedGameError && <div className="error-box">{selectedGameError}</div>}
-      {splitError && <div className="error-box">{splitError}</div>}
-      {activityTopGamesError && <div className="error-box">{activityTopGamesError}</div>}
-
-      <section className="two-col dashboard-bottom">
-        <div className="split-stack">
-          <div className="panel">
-            <h3>Most Active Players (All Games)</h3>
-            <DateRangeTabs
-              options={allGamesRangeOptions}
-              value={allGamesActivityRange}
-              onChange={setAllGamesActivityRange}
-              ariaLabel="All games activity range"
-            />
-            {showRangeWindow && (
-              <div className="subtle" style={{ marginTop: 8 }}>
-                Window: {describeRangeWindow(allGamesActivityRange, allGamesFrom, allGamesTo)}
-              </div>
-            )}
-            {allGamesActivityRange === 'custom' && (
-              <div className="form-grid-3" style={{ marginBottom: 8 }}>
-                <input type="date" value={allGamesFrom} onChange={(e) => setAllGamesFrom(e.target.value)} />
-                <input type="date" value={allGamesTo} onChange={(e) => setAllGamesTo(e.target.value)} />
-                <div className="subtle">Custom range applies to all-players ranking.</div>
-              </div>
-            )}
-            <TopUsersChart data={users} title="" height={360} showValues={showValues} frameless />
-          </div>
-          <CurrentSessions sessions={active} title="Currently Playing" compact />
-        </div>
-        <div className="split-stack">
-          <div className="panel">
-            <h3>Activity Over Time</h3>
-            <DateRangeTabs
-              options={activityRangeOptions}
-              value={activityOverTimeRange}
-              onChange={setActivityOverTimeRange}
-              ariaLabel="Activity over time range"
-            />
-            <div className="filters" style={{ marginTop: 8, marginBottom: 8 }}>
-              <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                <input type="checkbox" checked={showDateAxis} onChange={(e) => setShowDateAxis(e.target.checked)} />
-                Show date axis
-              </label>
-            </div>
-            {showRangeWindow && (
-              <div className="subtle" style={{ marginBottom: 8 }}>
-                Window: {describeRangeWindow(activityOverTimeRange, activityFrom, activityTo)}
-              </div>
-            )}
-            {activityOverTimeRange === 'custom' && (
-              <div className="form-grid-3" style={{ marginBottom: 8 }}>
-                <input type="date" value={activityFrom} onChange={(e) => setActivityFrom(e.target.value)} />
-                <input type="date" value={activityTo} onChange={(e) => setActivityTo(e.target.value)} />
-                <div className="subtle">Custom range applies to the timeline chart.</div>
-              </div>
-            )}
-            <ActivityLineChart data={daily} title="" height={120} frameless showDateAxis={showDateAxis} />
-          </div>
-          <TopGamesChart
-            data={activityTopGames}
-            selectedGameId={selectedGameId}
-            onGameSelect={(gameId) => {
-              setSelectedGameId(gameId);
-              setSelectedGameActivityRange(activityOverTimeRange);
-            }}
-            title="Most Played Games In Timeline Range"
-            height={activityTopGamesLoading ? 180 : Math.max(220, activityTopGames.length * 26 + 110)}
-            showValues={showValues}
+      <Card
+        title="Activity over time"
+        description={`Total playtime per ${GRANULARITY_LABEL[granularity]}${options.showRangeDates ? chartWindow : ''}`}
+      >
+        {chartData.length === 0 ? (
+          <EmptyStateBox
+            icon="📈"
+            title="No activity in this range"
+            description="Pick a wider date range, or track some sessions to fill the chart."
           />
-        </div>
-      </section>
+        ) : (
+          <div className="chart-wrap">
+            <ResponsiveContainer width="100%" height={240}>
+              <BarChart data={chartData} margin={{ top: 8, right: 8, bottom: 0, left: 8 }}>
+                {options.showDateAxis && (
+                  <XAxis
+                    dataKey="label"
+                    tick={{ fill: 'var(--muted)', fontSize: 11 }}
+                    tickLine={false}
+                    axisLine={{ stroke: 'var(--border)' }}
+                    interval="preserveStartEnd"
+                    minTickGap={32}
+                  />
+                )}
+                <YAxis hide domain={[0, 'dataMax']} />
+                <Tooltip
+                  cursor={{ fill: 'var(--surface-2)' }}
+                  contentStyle={{
+                    background: 'var(--surface-2)',
+                    border: '1px solid var(--border)',
+                    borderRadius: 8,
+                    color: 'var(--text)',
+                    fontSize: 12,
+                  }}
+                  labelStyle={{ color: 'var(--muted)' }}
+                  formatter={(value) => formatDuration(Number(value))}
+                />
+                <Bar dataKey="seconds" fill="var(--accent)" radius={[3, 3, 0, 0]} maxBarSize={28} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        )}
+      </Card>
     </div>
   );
 }

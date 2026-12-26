@@ -80,6 +80,11 @@ export async function getActiveSessions(guildId: number): Promise<any[]> {
   return data;
 }
 
+export async function getGameProfile(guildId: number, gameId: number): Promise<{ id: number; display_name: string }> {
+  const { data } = await client.get(`/games/${gameId}`, { params: { guild_id: guildId } });
+  return data;
+}
+
 export async function getGameUsers(guildId: number, gameId: number, range: DateRangeKey = 'all', custom?: RangeParams): Promise<GameUserPlaytime[]> {
   const { data } = await client.get(`/games/${gameId}/users`, { params: { guild_id: guildId, range, ...(custom || {}) } });
   return data;

@@ -1,40 +1,41 @@
 import dayjs from 'dayjs';
-import relativeTime from 'dayjs/plugin/relativeTime';
 import { ActiveSession } from '../types';
 
-dayjs.extend(relativeTime);
-
-interface CurrentSessionsProps {
-  sessions: ActiveSession[];
-  title?: string;
-  compact?: boolean;
+function elapsedSince(startedAt: string): string {
+  const minutes = Math.max(0, dayjs().diff(dayjs(startedAt), 'minute'));
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return rest === 0 ? `${hours}h` : `${hours}h ${rest}m`;
 }
 
-export default function CurrentSessions({ sessions, title = 'Currently Playing', compact = false }: CurrentSessionsProps) {
+/**
+ * "Playing now" tiles. Quiet by design: an empty state is a single muted
+ * line, not a full empty-state box - the rest of the dashboard carries it.
+ */
+export default function CurrentSessions({ sessions }: { sessions: ActiveSession[] }) {
+  if (sessions.length === 0) {
+    return <div className="playing-empty">Nobody is playing right now.</div>;
+  }
   return (
-    <div className={`panel ${compact ? 'panel-compact' : ''}`}>
-      <h3>{title}</h3>
-      <div className="list-grid">
-        {sessions.length === 0 && (
-          <div className="empty-state">
-            <div className="empty-state-icon">🎮</div>
-            <div className="empty-state-title">No active sessions</div>
-            <div className="empty-state-desc">No one is currently playing tracked games.</div>
-          </div>
-        )}
-        {sessions.map((s) => (
-          <div key={s.session_id} className="session-item">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              {s.avatar_url && (
-                <img src={s.avatar_url} alt="" className="avatar" loading="lazy" />
-              )}
-              <div className="session-user">{s.user_name}</div>
-            </div>
-            <div className="session-game">{s.game_name}</div>
-            <div className="session-time">Started {dayjs(s.started_at).fromNow()}</div>
-          </div>
-        ))}
-      </div>
+    <div className="playing-grid">
+      {sessions.map((s) => (
+        <div key={s.session_id} className="playing-tile">
+          <span className="playing-avatar" aria-hidden="true">
+            {s.avatar_url ? (
+              <img src={s.avatar_url} alt="" loading="lazy" />
+            ) : (
+              (s.user_name.trim()[0] || '?').toUpperCase()
+            )}
+          </span>
+          <span className="playing-text">
+            <span className="playing-name">{s.user_name}</span>
+            <span className="playing-meta">
+              {s.game_name} · {elapsedSince(s.started_at)}
+            </span>
+          </span>
+        </div>
+      ))}
     </div>
   );
 }

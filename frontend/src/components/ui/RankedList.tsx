@@ -25,6 +25,8 @@ interface RankedListProps {
   splitPlayers?: SplitPlayer[];
   showLegend?: boolean;
   showValues?: boolean;
+  /** Hide the initial/avatar circle (e.g. game rows, which have no avatar). */
+  showAvatars?: boolean;
   formatValue?: (seconds: number) => string;
   emptyMessage?: string;
 }
@@ -40,6 +42,7 @@ export default function RankedList({
   splitPlayers = [],
   showLegend = false,
   showValues = true,
+  showAvatars = true,
   formatValue = formatDuration,
   emptyMessage = 'Nothing here yet.',
 }: RankedListProps) {
@@ -75,14 +78,18 @@ export default function RankedList({
                   type: 'button' as const,
                   onClick: () => onSelect?.(row.id),
                   'aria-pressed': selected || undefined,
-                  className: `rank-row is-button${selected ? ' is-selected' : ''}`,
+                  className: `rank-row is-button${selected ? ' is-selected' : ''}${showAvatars ? '' : ' no-avatar'}`,
                 }
-              : { className: `rank-row${selected ? ' is-selected' : ''}` })}
+              : {
+                  className: `rank-row${selected ? ' is-selected' : ''}${showAvatars ? '' : ' no-avatar'}`,
+                })}
           >
             <span className="rank-num">{index + 1}</span>
-            <span className="rank-avatar" aria-hidden="true">
-              {row.avatarUrl ? <img src={row.avatarUrl} alt="" loading="lazy" /> : initialOf(row.name)}
-            </span>
+            {showAvatars && (
+              <span className="rank-avatar" aria-hidden="true">
+                {row.avatarUrl ? <img src={row.avatarUrl} alt="" loading="lazy" /> : initialOf(row.name)}
+              </span>
+            )}
             <span className="rank-main">
               <span className="rank-name-line">
                 <span className="rank-name">{row.name}</span>

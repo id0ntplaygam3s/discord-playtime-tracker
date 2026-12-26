@@ -1,14 +1,15 @@
 interface Props {
   label: string;
   value: string;
-  accent?: 'red' | 'blue' | 'green';
+  sub?: string;
 }
 
-export default function StatCard({ label, value, accent = 'blue' }: Props) {
+export default function StatCard({ label, value, sub }: Props) {
   return (
-    <div className={`stat-card accent-${accent}`}>
+    <div className="stat-card">
       <div className="stat-label">{label}</div>
       <div className="stat-value">{value}</div>
+      {sub && <div className="stat-sub">{sub}</div>}
     </div>
   );
 }
