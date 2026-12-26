@@ -20,6 +20,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   test-isolation quirks, architecture notes).
 - `CHANGELOG.md` (this file) and a `docs/` topic-page set; the README is now a
   short front door.
+- Auto-releases on `main` pushes: when the Unreleased section has entries, CI
+  computes the next semver from conventional commits, cuts this changelog
+  into a version section, tags `vX.Y.Z`, pushes the images as `vX.Y.Z` +
+  `latest`, and publishes the GitHub Release. Hand-cut changelog sections and
+  the `workflow_dispatch` flow still work.
 
 ### Changed
 

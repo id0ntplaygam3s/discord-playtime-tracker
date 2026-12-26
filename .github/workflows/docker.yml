@@ -105,6 +105,97 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Prepare release
+        if: github.event_name == 'push'
+        id: prepare
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # Cut from the current main tip, not the event checkout (matters
+          # when re-running an older failed run).
+          git fetch origin main --tags --force
+          git checkout -B main origin/main
+          # Next semver: breaking -> major, feat -> minor, else patch, judged
+          # on conventional-commit subjects since the latest v* tag.
+          LAST_TAG=$(git tag --sort=-v:refname | grep -E '^v[0-9]+(\.[0-9]+)*$' | head -n1 || true)
+          if [ -n "$LAST_TAG" ]; then RANGE="$LAST_TAG..HEAD"; else RANGE="HEAD"; fi
+          SUBJECTS=$(git log "$RANGE" --no-merges --format='%s' || true)
+          if printf '%s\n' "$SUBJECTS" | grep -qE '^[a-z]+(\([^)]*\))?!:'; then
+            BUMP="major"
+          elif printf '%s\n' "$SUBJECTS" | grep -qE '^feat(\([^)]*\))?!?:'; then
+            BUMP="minor"
+          else
+            BUMP="patch"
+          fi
+          if [ -n "$LAST_TAG" ]; then
+            IFS=. read -r MAJOR MINOR PATCH <<< "${LAST_TAG#v}"
+            MAJOR=${MAJOR:-0}; MINOR=${MINOR:-0}; PATCH=${PATCH:-0}
+          else
+            MAJOR=0; MINOR=0; PATCH=0
+          fi
+          case "$BUMP" in
+            major) MAJOR=$((MAJOR + 1)); MINOR=0; PATCH=0 ;;
+            minor) MINOR=$((MINOR + 1)); PATCH=0 ;;
+            *) PATCH=$((PATCH + 1)) ;;
+          esac
+          VERSION="$MAJOR.$MINOR.$PATCH"
+          # Move CHANGELOG Unreleased entries into the new version section.
+          CUT=$(python3 - "$VERSION" <<'PY'
+          import re, sys
+          from datetime import date
+
+          version = sys.argv[1]
+          text = open("CHANGELOG.md", encoding="utf-8").read()
+          header = "## [Unreleased]"
+          start = text.find(header)
+          if start == -1 or re.search(r"^## \[" + re.escape(version) + r"\]", text, re.M):
+              print("skip")
+              sys.exit(0)
+          nxt = text.find("\n## [", start + len(header))
+          end = nxt + 1 if nxt != -1 else len(text)
+          raw = text[start + len(header):end]
+          if not re.search(r"^\s*[-*]\s+\S", raw, re.M):
+              print("skip")
+              sys.exit(0)
+          new = (
+              text[:start]
+              + "## [Unreleased]\n\n"
+              + f"## [{version}] - {date.today().isoformat()}\n\n"
+              + raw.strip("\n")
+              + ("\n\n" if nxt != -1 else "\n")
+              + text[end:]
+          )
+          open("CHANGELOG.md", "w", encoding="utf-8").write(new)
+          print("cut")
+          PY
+          )
+          if [ "$CUT" = "cut" ]; then
+            git add CHANGELOG.md
+            git commit -m "release: v$VERSION [skip ci]" -m "Move the CHANGELOG Unreleased entries into the v$VERSION section."
+            git push origin HEAD:main
+            git tag "v$VERSION"
+            git push origin "refs/tags/v$VERSION"
+            echo "release=true" >> "$GITHUB_OUTPUT"
+            echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Nothing in Unreleased: pick up a hand-cut top version section that
+          # has no GitHub Release yet.
+          TOP=$(grep -m1 -E '^## \[[0-9]' CHANGELOG.md | sed -E 's/^## \[([0-9][^]]*)\].*/\1/' || true)
+          if [ -n "$TOP" ] && ! gh release view "v$TOP" >/dev/null 2>&1; then
+            git tag "v$TOP" 2>/dev/null || true
+            git push origin "refs/tags/v$TOP" >/dev/null 2>&1 || true
+            echo "release=true" >> "$GITHUB_OUTPUT"
+            echo "version=$TOP" >> "$GITHUB_OUTPUT"
+          else
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v4
@@ -121,7 +212,9 @@ jobs:
       - name: Determine version
         id: version
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "${{ github.event.inputs.tag }}" ]; then
+          if [ "${{ github.event_name }}" = "push" ] && [ "${{ steps.prepare.outputs.release }}" = "true" ]; then
+            echo "VERSION=v${{ steps.prepare.outputs.version }}" >> $GITHUB_OUTPUT
+          elif [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "${{ github.event.inputs.tag }}" ]; then
             echo "VERSION=${{ github.event.inputs.tag }}" >> $GITHUB_OUTPUT
           elif [ "${{ github.event_name }}" = "release" ]; then
             echo "VERSION=${{ github.event.release.tag_name }}" >> $GITHUB_OUTPUT
@@ -152,7 +245,8 @@ jobs:
             ${{ secrets.DOCKERHUB_USERNAME }}/discord-playtime-tracker-frontend:latest
 
       - name: Create GitHub Release
-        if: (github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && github.event.inputs.tag)) && (needs.detect-changes.outputs.backend == 'true' || needs.detect-changes.outputs.frontend == 'true')
+        if: >-
+          (github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && github.event.inputs.tag) || (github.event_name == 'push' && steps.prepare.outputs.release == 'true')) && (needs.detect-changes.outputs.backend == 'true' || needs.detect-changes.outputs.frontend == 'true')
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ steps.version.outputs.VERSION }}
