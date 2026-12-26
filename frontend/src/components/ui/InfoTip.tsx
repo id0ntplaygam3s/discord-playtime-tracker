@@ -1,27 +1,32 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
 type InfoTipProps = {
   /** Tooltip body text. Keep it under ~200 characters. */
   text: string;
-  /** Accessible name for the trigger; defaults to a generic prompt. */
+  /** Accessible name for the trigger; defaults to a generic prompt. Ignored
+   *  in text mode, where the wrapped content is the accessible name. */
   label?: string;
   /** Prefer the bubble below the trigger (used inside dropdown menus). */
   below?: boolean;
   /** Anchor the bubble's right edge to the trigger (tips near the right edge). */
   edge?: boolean;
+  /** When given, the trigger renders this content inline (a heading, column
+   *  header or label) instead of the round "i" button. */
+  children?: ReactNode;
 };
 
 const MARGIN = 8;
 
 /**
- * Small "i" affordance that reveals an explanatory bubble on hover,
- * keyboard focus or tap. The bubble renders through a portal into
- * document.body (or the open dropdown menu that owns the trigger) with
- * fixed positioning, so scrolling tables and panels never clip it and
- * its rect is clamped to the viewport in JS. No deps, no positioning lib.
+ * Small "i" affordance — or, with `children`, the wrapped text itself — that
+ * reveals an explanatory bubble on hover, keyboard focus or tap. The bubble
+ * renders through a portal into document.body (or the open dropdown menu that
+ * owns the trigger) with fixed positioning, so scrolling tables and panels
+ * never clip it and its rect is clamped to the viewport in JS.
+ * No deps, no positioning lib.
  */
-export default function InfoTip({ text, label, below, edge }: InfoTipProps) {
+export default function InfoTip({ text, label, below, edge, children }: InfoTipProps) {
   const triggerRef = useRef<HTMLButtonElement>(null);
   const bubbleRef = useRef<HTMLDivElement>(null);
   const bubbleId = useId();
@@ -67,21 +72,22 @@ export default function InfoTip({ text, label, below, edge }: InfoTipProps) {
   const host =
     (open && triggerRef.current?.closest('.menu-panel, .nav-menu')) || document.body;
 
+  const asText = children !== undefined && children !== null;
+
   return (
     <>
       <button
         ref={triggerRef}
         type="button"
-        className="info-tip"
-        data-tip={text}
-        aria-label={label ?? 'What is this?'}
+        className={asText ? 'info-tip info-tip-text' : 'info-tip'}
+        aria-label={asText ? undefined : (label ?? 'What is this?')}
         aria-describedby={open ? bubbleId : undefined}
         onMouseEnter={() => setOpen(true)}
         onMouseLeave={() => setOpen(false)}
         onFocus={() => setOpen(true)}
         onBlur={() => setOpen(false)}
       >
-        <span aria-hidden="true">i</span>
+        {asText ? children : <span aria-hidden="true">i</span>}
       </button>
       {open &&
         createPortal(

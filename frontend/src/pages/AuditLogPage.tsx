@@ -70,7 +70,12 @@ export default function AuditLogPage() {
         </div>
       )}
 
-      <Card title="Recent changes" description={`${rows.length} entries.`}>
+      <Card
+        title={
+          <InfoTip text="The latest 50 admin actions across the guild, newest first.">Recent changes</InfoTip>
+        }
+        description={`${rows.length} entries.`}
+      >
         <DataTable<AuditRow>
           columns={[
             { key: 'date', header: 'Date', render: (row) => dayjs(row.date).format('YYYY-MM-DD HH:mm') },
@@ -80,7 +85,7 @@ export default function AuditLogPage() {
             { key: 'action', header: 'Action' },
             {
               key: 'change_seconds',
-              header: <>Change <InfoTip edge label="About the Change column" text="The playtime difference the action applied — positive when time was added, negative when removed. Blank when the action did not change any time." /></>,
+              header: <InfoTip edge text="The playtime difference the action applied — positive when time was added, negative when removed. Blank when the action did not change any time.">Change</InfoTip>,
               align: 'right',
               render: (row) => (typeof row.change_seconds === 'number' ? formatSignedDuration(row.change_seconds) : '-'),
             },

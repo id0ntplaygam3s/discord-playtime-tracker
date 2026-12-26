@@ -131,7 +131,14 @@ export default function AccountsPage() {
         </div>
       )}
 
-      <Card title="User accounts" description={`${visibleRows.length} of ${rows.length} shown.`}>
+      <Card
+        title={
+          <InfoTip text="Every account in the guild with its role, status and last login; the filters above narrow the list without changing stored data.">
+            User accounts
+          </InfoTip>
+        }
+        description={`${visibleRows.length} of ${rows.length} shown.`}
+      >
         <DataTable<AccountRow>
           columns={[
             {
@@ -141,7 +148,11 @@ export default function AccountsPage() {
             },
             {
               key: 'role',
-              header: <>Role <InfoTip label="About roles" text="What the account may do: Guest browses only, User is a full member, Admin manages games, users and settings. Changing it applies immediately." /></>,
+              header: (
+                <InfoTip text="What the account may do: Guest browses only, User is a full member, Admin manages games, users and settings. Changing it applies immediately.">
+                  Role
+                </InfoTip>
+              ),
               render: (row) =>
                 row.account_id ? (
                   <select
@@ -159,7 +170,11 @@ export default function AccountsPage() {
             },
             {
               key: 'status',
-              header: <>Status <InfoTip edge label="About account statuses" text="Pending: waiting for approval. Active: can sign in. Locked: too many failed logins — clears by itself or with Unlock. Disabled: switched off by an admin until re-enabled." /></>,
+              header: (
+                <InfoTip edge text="Pending: waiting for approval. Active: can sign in. Locked: too many failed logins — clears by itself or with Unlock. Disabled: switched off by an admin until re-enabled.">
+                  Status
+                </InfoTip>
+              ),
               render: (row) =>
                 row.account_id ? (
                   <select
@@ -183,7 +198,11 @@ export default function AccountsPage() {
             },
             {
               key: 'actions',
-              header: <>Actions <InfoTip edge label="About account actions" text="Unlock clears a failed-login lockout. Set Reset Target picks which account the password form below will reset." /></>,
+              header: (
+                <InfoTip edge text="Unlock clears a failed-login lockout. Set Reset Target picks which account the password form below will reset.">
+                  Actions
+                </InfoTip>
+              ),
               render: (row) =>
                 row.account_id ? (
                   <span className="row-actions">
@@ -206,7 +225,14 @@ export default function AccountsPage() {
         />
       </Card>
 
-      <Card title="Administrator reset password" description={`Target account ID: ${targetAccountId || 'none selected'}`}>
+      <Card
+        title={
+          <InfoTip text="Sets a new password for the target account chosen via the Actions column; the account and its data are untouched.">
+            Administrator reset password
+          </InfoTip>
+        }
+        description={`Target account ID: ${targetAccountId || 'none selected'}`}
+      >
         <form onSubmit={handleResetPassword} className="form-row">
           <label htmlFor="admin-new-password" className="inline-check">
             New password

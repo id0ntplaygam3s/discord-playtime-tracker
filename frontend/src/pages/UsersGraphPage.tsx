@@ -69,14 +69,9 @@ export default function UsersGraphPage() {
             <StatCard label="Users compared" value={String(rows.length)} sub="Top 30 players" />
             <StatCard
               label={
-                <>
-                  Total playtime{' '}
-                  <InfoTip
-                    edge
-                    label="About this total"
-                    text="Sum of only the players shown in the chart (top 30) — not the whole guild. Switch to the Players list for guild-wide totals."
-                  />
-                </>
+                <InfoTip text="Sum of only the players shown in the chart (top 30) — not the whole guild. Switch to the Players list for guild-wide totals.">
+                  Total playtime
+                </InfoTip>
               }
               value={formatDuration(totalSeconds)}
               sub="Combined, in view"
@@ -88,7 +83,14 @@ export default function UsersGraphPage() {
             />
           </section>
 
-          <Card title="All players activity comparison" description="Bar length is combined playtime.">
+          <Card
+            title={
+              <InfoTip text="Compares players by combined playtime over the selected window; bar length is that combined time.">
+                All players activity comparison
+              </InfoTip>
+            }
+            description="Bar length is combined playtime."
+          >
             <TopUsersChart
               data={rows}
               title=""

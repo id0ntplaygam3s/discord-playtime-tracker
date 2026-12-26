@@ -6,6 +6,7 @@ import { listUsers } from '../api/adminApi';
 import { SearchInput, useSearch } from '../components/SearchInput';
 import Card from '../components/ui/Card';
 import DataTable from '../components/ui/DataTable';
+import InfoTip from '../components/ui/InfoTip';
 import PageHeader from '../components/ui/PageHeader';
 
 type CompareUser = {
@@ -149,7 +150,11 @@ export default function ComparePage() {
       )}
 
       <Card
-        title="Choose players"
+        title={
+          <InfoTip text="Tick the players to compare; Totals and Shared games below update from this selection.">
+            Choose players
+          </InfoTip>
+        }
         description={selected.length < 2 ? 'Select at least two players to run a comparison.' : undefined}
         actions={
           <div className="row-actions">
@@ -191,7 +196,14 @@ export default function ComparePage() {
 
       {selected.length >= 2 && (
         <>
-          <Card title="Totals" description="Combined playtime for the selected players.">
+          <Card
+            title={
+              <InfoTip text="Each player's combined playtime across all games and all time; a dashboard range would not filter this.">
+                Totals
+              </InfoTip>
+            }
+            description="Combined playtime for the selected players."
+          >
             <DataTable<CompareRow>
               columns={[
                 {
@@ -213,7 +225,14 @@ export default function ComparePage() {
             />
           </Card>
 
-          <Card title="Shared games" description="Games both players have tracked time in.">
+          <Card
+            title={
+              <InfoTip text="Games every selected player has tracked time in, with each player's own total beside it.">
+                Shared games
+              </InfoTip>
+            }
+            description="Games both players have tracked time in."
+          >
             {sharedGames.length === 0 ? (
               <div className="state-box">
                 <div className="state-box-title">No shared games for the current selection.</div>

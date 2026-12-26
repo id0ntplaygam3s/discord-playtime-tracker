@@ -46,7 +46,14 @@ export default function SystemStatusPage() {
       {!status && !error && <div className="skeleton-card" />}
 
       {status && (
-        <Card title="Health" description="All services at a glance.">
+        <Card
+          title={
+            <InfoTip text="Live health of the backend, the Discord bot and the database the app depends on.">
+              Health
+            </InfoTip>
+          }
+          description="All services at a glance."
+        >
           <div className="status-grid">
             <div>
               <strong>Health:</strong>{' '}

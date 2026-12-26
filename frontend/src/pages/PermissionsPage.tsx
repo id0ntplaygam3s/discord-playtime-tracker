@@ -13,6 +13,11 @@ import InfoTip from '../components/ui/InfoTip';
 import PageHeader from '../components/ui/PageHeader';
 import { ErrorState } from '../components/ui/StateViews';
 
+const PERMISSION_CODES_TIP =
+  'Every permission the app checks. The same codes feed the role matrix and the override table below.';
+const ROLE_DEFAULT_TIP =
+  'ON grants this permission to everyone in the role by default; OFF takes it away. A per-user override below wins over the role.';
+
 type PermissionRow = {
   code: string;
   description?: string;
@@ -89,11 +94,13 @@ export default function PermissionsPage() {
   const roleNames = useMemo(() => roles.map((r) => r.name), [roles]);
 
   const matrixColumns = useMemo<DataTableColumn<PermissionRow>[]>(() => {
-    const base: DataTableColumn<PermissionRow>[] = [{ key: 'code', header: 'Permission' }];
+    const base: DataTableColumn<PermissionRow>[] = [
+      { key: 'code', header: <InfoTip text={PERMISSION_CODES_TIP}>Permission</InfoTip> },
+    ];
     for (const roleName of roleNames) {
       base.push({
         key: `role-${roleName}`,
-        header: roleName,
+        header: <InfoTip text={ROLE_DEFAULT_TIP}>{roleName}</InfoTip>,
         render: (row) => {
           const checked = !!roleMatrix[roleName]?.[row.code];
           return (
@@ -196,7 +203,14 @@ export default function PermissionsPage() {
         </div>
       )}
 
-      <Card title="Role permission matrix" description="Defaults every role inherits before per-user overrides.">
+      <Card
+        title={
+          <InfoTip text="Starting defaults for every role. Toggling a box changes it for all accounts holding that role, before per-user overrides.">
+            Role permission matrix
+          </InfoTip>
+        }
+        description="Defaults every role inherits before per-user overrides."
+      >
         <DataTable<PermissionRow>
           columns={matrixColumns}
           rows={permissions}
@@ -206,9 +220,18 @@ export default function PermissionsPage() {
         />
       </Card>
 
-      <Card title="User permission overrides" description="Override a single account's permissions.">
+      <Card
+        title={
+          <InfoTip text="Force one account's permissions on or off, independent of its role. 'Inherited' hands a permission back to the role matrix.">
+            User permission overrides
+          </InfoTip>
+        }
+        description="Override a single account's permissions."
+      >
         <label className="inline-check" htmlFor="override-account">
-          Select account
+          <InfoTip text="Overrides apply to the account picked here; switching the selector loads that account's overrides into the table.">
+            Select account
+          </InfoTip>
           <select
             id="override-account"
             value={selectedAccountId}
@@ -227,10 +250,21 @@ export default function PermissionsPage() {
           <div className="mt-sm">
             <DataTable<PermissionRow>
               columns={[
-                { key: 'code', header: 'Permission' },
+                {
+                  key: 'code',
+                  header: (
+                    <InfoTip text="The same permission codes as the role matrix, listed per account with this account's override next to it.">
+                      Permission
+                    </InfoTip>
+                  ),
+                },
                 {
                   key: 'override',
-                  header: <>Override <InfoTip label="About override modes" text="Inherited: follow the account's role defaults. Enabled or Disabled: force this permission on or off for this one account, whatever its role says." /></>,
+                  header: (
+                    <InfoTip text="Inherited: follow the account's role defaults. Enabled or Disabled: force this permission on or off for this one account, whatever its role says.">
+                      Override
+                    </InfoTip>
+                  ),
                   render: (row) => {
                     const mode = overrides[row.code] || 'inherit';
                     return (

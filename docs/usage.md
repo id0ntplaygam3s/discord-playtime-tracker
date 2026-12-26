@@ -157,13 +157,21 @@ Related API endpoints:
 
 ## Explanatory tooltips
 
-Non-obvious controls carry a small circular "i" affordance. Hover, keyboard-
-focus or tap it and a bubble explains what the control does or why you might
-change it — settings keys, import modes, admin decisions, graph toggles and
-the dashboard display options all use it. Controls that explain themselves
-stay untipped. The bubbles are portal-rendered, so a scrolling table or panel
-never clips them, and an open menu or dialog keeps painting over a tooltip
-behind it.
+Two trigger styles open the same portal-rendered bubble:
+
+- **Hover the content itself** — card titles, column headers and concept
+  labels ("Combined", "Shared games", "Target hours") carry a dotted
+  underline; hover, keyboard-focus or tap the text to learn what it means or
+  how it is calculated.
+- **The "i" button** — used where a single glyph is tidier than an underlined
+  label: toolbars, checkboxes and settings keys.
+
+Coverage spans every page: settings keys, import modes, admin decisions,
+graph toggles, dashboard display options, and the meaning of the playtime
+sources (automatic, historical, adjustments). Controls that explain
+themselves stay untipped. Bubbles are portal-rendered, so a scrolling table
+or panel never clips them, and an open menu or dialog keeps painting over a
+tooltip behind it.
 
 ## Next
 

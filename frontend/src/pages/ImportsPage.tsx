@@ -151,7 +151,11 @@ export default function ImportsPage() {
       )}
 
       <Card
-        title="CSV import"
+        title={
+          <InfoTip text="Upload a CSV of playtime rows; picking the file previews it, and Import commits the valid rows as manual entries.">
+            CSV import
+          </InfoTip>
+        }
         description="Dry-run preview first, then commit in all-or-nothing mode."
         actions={
           <label className="inline-check">
@@ -195,7 +199,14 @@ export default function ImportsPage() {
       </Card>
 
       {previewRows.length > 0 || invalidRows.length > 0 ? (
-        <Card title="Preview" description={`${previewRows.length} valid · ${invalidRows.length} invalid.`}>
+        <Card
+          title={
+            <InfoTip text="Dry-run of the CSV: valid rows become manual entries when you import; invalid rows are listed with the reason and skipped.">
+              Preview
+            </InfoTip>
+          }
+          description={`${previewRows.length} valid · ${invalidRows.length} invalid.`}
+        >
           <DataTable<CsvRow>
             columns={[
               { key: 'discord_user', header: 'User', render: (row) => row.discord_user || String(row.discord_user_id ?? '-') },
@@ -223,7 +234,11 @@ export default function ImportsPage() {
       ) : null}
 
       <Card
-        title="Steam profile import"
+        title={
+          <InfoTip text="Pulls a member's public Steam playtime into manual records; the preview lists the games found before you import.">
+            Steam profile import
+          </InfoTip>
+        }
         description="Import historical playtime from a Steam profile into manual imported records."
       >
         <div className="form-grid-3">

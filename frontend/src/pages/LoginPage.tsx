@@ -228,11 +228,9 @@ export default function LoginPage({ onAuth }: { onAuth: () => void }) {
         {mode === 'register' && (
           <form className="admin-login-form" onSubmit={handleRegister}>
             <label htmlFor="login-register-user">
-              Discord User{' '}
-              <InfoTip
-                label="About registering"
-                text="Pick your Discord user and choose a password. An admin approves the request on the Registrations page before you can sign in."
-              />
+              <InfoTip text="Pick your Discord user and choose a password. An admin approves the request on the Registrations page before you can sign in.">
+                Discord User
+              </InfoTip>
             </label>
             <select id="login-register-user" value={registrationUserId} onChange={(e) => setRegistrationUserId(Number(e.target.value))}>
               {registrationRows.map((row) => (
@@ -282,11 +280,9 @@ export default function LoginPage({ onAuth }: { onAuth: () => void }) {
         {mode === 'reset' && (
           <form className="admin-login-form" onSubmit={handleResetComplete}>
             <label htmlFor="login-reset-token">
-              Reset Token{' '}
-              <InfoTip
-                label="About reset tokens"
-                text="Paste the token your admin approved for you (shown when they approved the reset request), then set the password it covers."
-              />
+              <InfoTip text="Paste the token your admin approved for you (shown when they approved the reset request), then set the password it covers.">
+                Reset Token
+              </InfoTip>
             </label>
             <input id="login-reset-token" value={resetToken} onChange={(e) => setResetToken(e.target.value)} />
             <label htmlFor="login-reset-password">New Password</label>
