@@ -315,7 +315,12 @@ export default function DashboardPage() {
   );
 
   const playerRows = (rows: GameUserPlaytime[]) =>
-    rows.map((row) => ({ id: row.id, name: row.name, totalSeconds: row.total_seconds }));
+    rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      avatarUrl: row.avatar_url,
+      totalSeconds: row.total_seconds,
+    }));
 
   if (loading) {
     return (
@@ -563,7 +568,10 @@ export default function DashboardPage() {
           <RankedList
             rows={gameRows(games)}
             selectedId={selectedGameId || null}
-            onSelect={setSelectedGame}
+            onSelect={(id) => {
+              setSelectedGame(id);
+              setRightView('this');
+            }}
             splitPlayers={options.splitByPlayer ? splitPlayers : []}
             showLegend={options.splitByPlayer && options.showLegend}
             showValues={options.showValues}
@@ -577,7 +585,7 @@ export default function DashboardPage() {
         </Card>
 
         <Card
-          title={selectedGameName ?? 'Top players'}
+          title={rightView === 'this' ? (selectedGameName ?? 'Top players') : 'Top players'}
           description={rightView === 'this' ? 'Top players' : 'Top players across all games'}
           actions={
             <div className="seg-toggle" role="group" aria-label="Player scope">

@@ -104,3 +104,58 @@ def test_compare_user_ids_capped_at_50(client):
 
         resp = client.get(endpoint, params={'guild_id': 1, 'user_ids': ok}, headers=headers)
         assert resp.status_code == 200, endpoint
+
+
+def test_ranked_lists_include_avatar_url(client, db_session):
+    """Ranked player lists must carry avatar_url so the UI can show Discord
+    avatars instead of initials (dashboard top-players, per-game users)."""
+    from app.models import ActivitySession, Game, User
+
+    headers = _auth_header(client)
+    user = User(
+        guild_id=1,
+        discord_user_id=6161,
+        username='avatar',
+        display_name='Avatar User',
+        avatar_url='https://cdn.discordapp.com/avatars/6161/abc.png',
+    )
+    bare_user = User(guild_id=1, discord_user_id=6162, username='noavatar', display_name='No Avatar')
+    game = Game(normalized_name='avatar-game', display_name='Avatar Game')
+    db_session.add_all([user, bare_user, game])
+    db_session.commit()
+    db_session.refresh(user)
+    db_session.refresh(bare_user)
+    db_session.refresh(game)
+
+    start = datetime(2026, 9, 20, 10, 0, tzinfo=UTC)
+    db_session.add_all(
+        [
+            ActivitySession(
+                guild_id=1,
+                user_id=user.id,
+                game_id=game.id,
+                started_at=start,
+                ended_at=start + timedelta(hours=1),
+            ),
+            ActivitySession(
+                guild_id=1,
+                user_id=bare_user.id,
+                game_id=game.id,
+                started_at=start,
+                ended_at=start + timedelta(minutes=30),
+            ),
+        ]
+    )
+    db_session.commit()
+
+    ranked = client.get('/api/stats/users', params={'guild_id': 1}, headers=headers)
+    assert ranked.status_code == 200
+    rows = {row['id']: row for row in ranked.json()}
+    assert rows[user.id]['avatar_url'] == 'https://cdn.discordapp.com/avatars/6161/abc.png'
+    assert rows[bare_user.id]['avatar_url'] is None
+
+    per_game = client.get(f'/api/games/{game.id}/users', params={'guild_id': 1}, headers=headers)
+    assert per_game.status_code == 200
+    game_rows = {row['id']: row for row in per_game.json()}
+    assert game_rows[user.id]['avatar_url'] == 'https://cdn.discordapp.com/avatars/6161/abc.png'
+    assert game_rows[bare_user.id]['avatar_url'] is None

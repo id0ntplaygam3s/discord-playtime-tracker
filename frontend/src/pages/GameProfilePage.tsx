@@ -134,7 +134,12 @@ export default function GameProfilePage() {
               {
                 key: 'name',
                 header: 'Player',
-                render: (row) => <Link to={`/users/${row.id}`}>{row.name}</Link>,
+                render: (row) => (
+                  <span className="player-cell">
+                    {row.avatar_url ? <img src={row.avatar_url} alt="" className="avatar" loading="lazy" /> : null}
+                    <Link to={`/users/${row.id}`}>{row.name}</Link>
+                  </span>
+                ),
               },
               {
                 key: 'total_seconds',

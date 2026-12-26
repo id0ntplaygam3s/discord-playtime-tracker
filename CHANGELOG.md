@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Player rows in the dashboard top-players lists and the game profile top
+  players table now show Discord avatars when available, falling back to the
+  initials circle.
+- Games Admin can hard delete untracked game titles: the game record plus its
+  sessions, manual entries, adjustments and aliases are removed (confirmed),
+  games merged into the deleted title become canonical again, and the audit
+  trail records a `game_deleted` entry with cascade counts.
+
+### Changed
+
+- The dashboard player card title follows its scope: it shows the selected
+  game's name only in `This game` scope, and picking a game in the top-games
+  list switches the card to `This game` so both lists stay in sync.
+
 ## [1.5.0] - 2026-12-26
 
 ### Changed

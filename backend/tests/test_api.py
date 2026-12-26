@@ -472,3 +472,135 @@ def test_legacy_admin_can_use_self_manual_endpoint(client, db_session):
         headers=headers,
     )
     assert resp.status_code == 200
+
+
+def test_delete_game_removes_children_and_writes_audit(client, db_session):
+    from app.models import (
+        ActivitySession,
+        AuditAction,
+        AuditLog,
+        Game,
+        GameAlias,
+        ManualPlaytime,
+        ManualSource,
+        PlaytimeAdjustment,
+        User,
+    )
+
+    headers = _auth_header(client)
+    user = User(guild_id=1, discord_user_id=6262, username='del', display_name='Delete User')
+    game = Game(normalized_name='doomed-title', display_name='Doomed Title')
+    db_session.add_all([user, game])
+    db_session.commit()
+    db_session.refresh(user)
+    db_session.refresh(game)
+
+    start = datetime(2026, 9, 21, 10, 0, tzinfo=UTC)
+    db_session.add_all(
+        [
+            ActivitySession(
+                guild_id=1,
+                user_id=user.id,
+                game_id=game.id,
+                started_at=start,
+                ended_at=start + timedelta(hours=1),
+            ),
+            ManualPlaytime(
+                guild_id=1,
+                user_id=user.id,
+                game_id=game.id,
+                duration_seconds=1800,
+                source=ManualSource.historical,
+            ),
+            PlaytimeAdjustment(
+                guild_id=1,
+                user_id=user.id,
+                game_id=game.id,
+                adjustment_seconds=600,
+                reason='seed',
+            ),
+            GameAlias(game_id=game.id, alias='Doomed Title Old', normalized_alias='doomed-title-old'),
+        ]
+    )
+    db_session.commit()
+
+    resp = client.delete(f'/api/games/{game.id}', params={'guild_id': 1}, headers=headers)
+    assert resp.status_code == 200
+    assert resp.json()['ok'] is True
+    assert resp.json()['deleted_display_name'] == 'Doomed Title'
+
+    assert db_session.query(Game).filter(Game.id == game.id).first() is None
+    assert db_session.query(ActivitySession).filter(ActivitySession.game_id == game.id).count() == 0
+    assert db_session.query(ManualPlaytime).filter(ManualPlaytime.game_id == game.id).count() == 0
+    assert db_session.query(PlaytimeAdjustment).filter(PlaytimeAdjustment.game_id == game.id).count() == 0
+    assert db_session.query(GameAlias).filter(GameAlias.game_id == game.id).count() == 0
+
+    audit = (
+        db_session.query(AuditLog)
+        .filter(AuditLog.action == AuditAction.game_deleted)
+        .order_by(AuditLog.id.desc())
+        .first()
+    )
+    assert audit is not None
+    metadata = audit.metadata_json or {}
+    assert metadata['target'] == {'display_name': 'Doomed Title', 'normalized_name': 'doomed-title'}
+    assert metadata['cascade_counts'] == {
+        'activity_sessions': 1,
+        'manual_playtime': 1,
+        'playtime_adjustments': 1,
+        'game_aliases': 1,
+    }
+
+    missing = client.delete('/api/games/999999', params={'guild_id': 1}, headers=headers)
+    assert missing.status_code == 404
+
+
+def test_delete_game_requires_admin(client, db_session):
+    from app.models import Game
+
+    headers = _guest_header(client)
+    game = Game(normalized_name='guest-guard', display_name='Guest Guard')
+    db_session.add(game)
+    db_session.commit()
+    db_session.refresh(game)
+
+    resp = client.delete(f'/api/games/{game.id}', params={'guild_id': 1}, headers=headers)
+    assert resp.status_code == 403
+
+
+def test_delete_game_clears_canonical_reference_and_merge_state(client, db_session):
+    from app.models import Game, GameMergeSuggestionState, MergeSuggestionStatus
+
+    headers = _auth_header(client)
+    target = Game(normalized_name='keeper', display_name='Keeper')
+    source = Game(normalized_name='duplicate', display_name='Duplicate')
+    db_session.add_all([target, source])
+    db_session.commit()
+    db_session.refresh(target)
+    db_session.refresh(source)
+    source.canonical_game_id = target.id
+    db_session.add(
+        GameMergeSuggestionState(
+            source_game_id=source.id,
+            target_game_id=target.id,
+            status=MergeSuggestionStatus.accepted,
+        )
+    )
+    db_session.commit()
+
+    resp = client.delete(f'/api/games/{target.id}', params={'guild_id': 1}, headers=headers)
+    assert resp.status_code == 200
+
+    db_session.expire_all()
+    survivor = db_session.query(Game).filter(Game.id == source.id).first()
+    assert survivor is not None
+    assert survivor.canonical_game_id is None
+    assert (
+        db_session.query(GameMergeSuggestionState)
+        .filter(
+            (GameMergeSuggestionState.source_game_id == source.id)
+            | (GameMergeSuggestionState.target_game_id == source.id)
+        )
+        .count()
+        == 0
+    )

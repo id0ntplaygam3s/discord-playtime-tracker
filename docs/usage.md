@@ -43,6 +43,10 @@ exact view:
   dates, date axis) and bucket granularity in `localStorage`; they are not
   part of the URL.
 - `Export CSV` downloads the current dashboard slice.
+- The player card has a `This game` / `All games` scope toggle. Picking a game
+  in the top games list switches the card to `This game`, and the card title
+  shows the game name only in that scope (otherwise it reads `Top players`).
+  Player entries show Discord avatars where the player has one.
 - The footer shows the running release version (`VersionChip`, served by
   `/api/health`), updated automatically with every release.
 
@@ -131,6 +135,7 @@ provides a UI for:
 - Merge duplicate games into a canonical target
 - Unmerge previously merged game identities
 - Hide or unhide games from rankings/charts (for noise titles such as Spacewar)
+- Hard delete untracked game titles (confirmed; destructive)
 - Review merge suggestions and ignore/accept them
 
 Merge behavior:
@@ -145,10 +150,20 @@ Visibility behavior:
 - Hidden games are excluded from normal rankings/charts and list endpoints that only show visible games.
 - Merged games stay hidden until unmerged; use `Unmerge` instead of `Unhide` for merged identities.
 
+Delete behavior:
+
+- Delete is destructive: the game record plus every session, manual entry,
+  adjustment and alias pointing at it are removed.
+- Games that were merged into the deleted game become canonical again (their
+  canonical reference is cleared).
+- The audit trail records a `game_deleted` entry with the deleted game's name
+  and cascade counts.
+
 Related API endpoints:
 
 - `GET /api/games/meta/catalog`
 - `POST /api/games/{game_id}/rename`
+- `DELETE /api/games/{game_id}`
 - `POST /api/games/merge`
 - `POST /api/games/{game_id}/unmerge`
 - `POST /api/games/{game_id}/visibility`

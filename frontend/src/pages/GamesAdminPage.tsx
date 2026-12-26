@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import {
+  deleteGame,
   getGamesAdminCatalog,
   getMergeSuggestions,
   ignoreMergeSuggestion,
@@ -10,6 +11,7 @@ import {
 } from '../api/adminApi';
 import { AdminGameCatalogRow, MergeSuggestionRow } from '../types';
 import Card from '../components/ui/Card';
+import ConfirmDialog from '../components/ui/ConfirmDialog';
 import DataTable from '../components/ui/DataTable';
 import InfoTip from '../components/ui/InfoTip';
 import PageHeader from '../components/ui/PageHeader';
@@ -36,6 +38,9 @@ export default function GamesAdminPage() {
 
   const [unmergeGameId, setUnmergeGameId] = useState<number>(0);
   const [unmergeReason, setUnmergeReason] = useState('Restore game identity');
+
+  const [pendingDeleteGame, setPendingDeleteGame] = useState<AdminGameCatalogRow | null>(null);
+  const [deletingGame, setDeletingGame] = useState(false);
 
   const loadAll = async () => {
     setLoading(true);
@@ -188,6 +193,22 @@ export default function GamesAdminPage() {
     }
   };
 
+  const confirmDeleteGame = async () => {
+    if (!pendingDeleteGame) return;
+    setDeletingGame(true);
+    try {
+      await deleteGame(guildId, pendingDeleteGame.id);
+      setMessage(`Game deleted: ${pendingDeleteGame.display_name}`);
+      setPendingDeleteGame(null);
+      await loadAll();
+    } catch (err: any) {
+      setError(err?.response?.data?.detail || 'Failed to delete game');
+      setPendingDeleteGame(null);
+    } finally {
+      setDeletingGame(false);
+    }
+  };
+
   if (loading && games.length === 0 && !error) {
     return (
       <div className="page-grid">
@@ -210,7 +231,7 @@ export default function GamesAdminPage() {
     <div className="page-grid">
       <PageHeader
         title="Games Admin"
-        subtitle="Rename games, merge duplicate identities, unmerge when needed, and review merge suggestions."
+        subtitle="Rename games, merge duplicate identities, unmerge when needed, delete untracked titles, and review merge suggestions."
         actions={
           <div className="dashboard-toolbar">
             <label className="inline-check">
@@ -421,14 +442,20 @@ export default function GamesAdminPage() {
             {
               key: 'actions',
               header: 'Action',
-              render: (row) =>
-                row.canonical_game_id ? (
-                  <span className="subtle">Use unmerge</span>
-                ) : (
-                  <button type="button" className="btn btn-sm" onClick={() => void toggleVisibility(row)}>
-                    {row.is_hidden ? 'Unhide' : 'Hide'}
+              render: (row) => (
+                <span className="row-actions">
+                  {row.canonical_game_id ? (
+                    <span className="subtle">Use unmerge</span>
+                  ) : (
+                    <button type="button" className="btn btn-sm" onClick={() => void toggleVisibility(row)}>
+                      {row.is_hidden ? 'Unhide' : 'Hide'}
+                    </button>
+                  )}
+                  <button type="button" className="btn btn-sm btn-danger" onClick={() => setPendingDeleteGame(row)}>
+                    Delete
                   </button>
-                ),
+                </span>
+              ),
             },
           ]}
           rows={filteredGames}
@@ -437,6 +464,17 @@ export default function GamesAdminPage() {
           caption="All game records"
         />
       </Card>
+
+      <ConfirmDialog
+        open={pendingDeleteGame !== null}
+        title={pendingDeleteGame ? `Delete ${pendingDeleteGame.display_name}?` : 'Delete game'}
+        body="All tracked sessions, manual entries, adjustments and aliases for this game are removed. This cannot be undone."
+        confirmLabel="Delete"
+        danger
+        busy={deletingGame}
+        onConfirm={() => void confirmDeleteGame()}
+        onCancel={() => setPendingDeleteGame(null)}
+      />
     </div>
   );
 }

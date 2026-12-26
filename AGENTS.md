@@ -41,7 +41,7 @@ Frontend (run from `frontend/`): `npm run lint`, `npm run typecheck`, `npm run b
 
 Test isolation (verified):
 - The suite passes in a fresh process: `backend/tests/conftest.py` has an autouse `_reset_rate_limiters` fixture. The underlying trap remains: `backend/app/core/rate_limiter.py` is a module-level in-memory singleton (5 logins / 60 s per client IP) and every TestClient shares IP `testclient` — any new login-ish test must rely on that fixture (reset before AND after each case), or it will 429 later tests with `KeyError: 'access_token'`.
-- Suite = 68 tests in 11 files (verified 2026-12-24). CI's `test` job runs this suite on every push to `main` and on every pull request (see CI section).
+- Suite = 79 tests in 12 files (verified 2026-12-26). CI's `test` job runs this suite on every push to `main` and on every pull request (see CI section).
 - Tests need no Postgres, Docker, or bot: `backend/tests/conftest.py` sets `DATABASE_URL=sqlite+pysqlite:///:memory:` and `TESTING=1`. `TESTING=1` swaps in a `DisabledBotManager` and skips DB seeding/bot startup (`backend/app/main.py` lifespan).
 
 Config drift check (report-only, not in CI): `python3 scripts/report-undocumented-config.py` compares the `config.py` aliases, `.env.example` keys and compose passthrough and prints drift findings.
@@ -59,6 +59,7 @@ Config drift check (report-only, not in CI): `python3 scripts/report-undocumente
 - Secrets stay env-only: never in runtime settings, logs, or committed files. Root `.env` holds live credentials (gitignored) — never print, log, or commit it; check `.env.example` for key names.
 - The bot degrades gracefully: without `DISCORD_BOT_TOKEN`/`DISCORD_GUILD_ID`, `BotManager.start()` is a no-op and the app still serves manual/historical data.
 - The DB layer is sync SQLAlchemy 2 with psycopg3 (`postgresql+psycopg://`).
+- sqlite never enforces FKs (no `PRAGMA foreign_keys`), so routes that delete a parent row clear children explicitly (e.g. `DELETE /api/games/{game_id}` clears sessions, manual entries, adjustments, aliases and dangling `canonical_game_id` references); only Postgres applies the DDL-level RESTRICT/CASCADE/SET NULL.
 - Two distinct guild IDs: `DISCORD_GUILD_ID` is the Discord snowflake; API calls use the internal `guilds.id` (usually 1). `VITE_GUILD_ID` is the internal ID, baked into the frontend at image build time (Dockerfile ARG, default `0` = auto-resolve via `resolve_guild_id()` in `backend/app/api/guilds.py`) — changing it requires a frontend rebuild.
 - Migrations auto-run on backend startup (`run_migrations()` in `backend/app/main.py` lifespan → `alembic upgrade head`). `backend/alembic/env.py` requires `DATABASE_URL` in the environment, so export it for any manual alembic invocation.
 - LF line endings are enforced via `.gitattributes`; CRLF-normalization warnings on dual-platform checkouts are expected — don't fight them.

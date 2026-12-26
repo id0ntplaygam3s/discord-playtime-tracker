@@ -274,7 +274,7 @@ def ranked_users(
         total_expr = func.coalesce(adj_q.c.adj_seconds, 0)
 
     rows = (
-        db.query(User.id, User.display_name, total_expr.label("seconds"))
+        db.query(User.id, User.display_name, User.avatar_url, total_expr.label("seconds"))
         .join(auto_q, auto_q.c.user_id == User.id, isouter=True)
         .join(hist_q, hist_q.c.user_id == User.id, isouter=True)
         .join(adj_q, adj_q.c.user_id == User.id, isouter=True)
@@ -287,7 +287,9 @@ def ranked_users(
         .limit(limit)
         .all()
     )
-    return [{"id": int(r[0]), "name": r[1], "total_seconds": max(0, int(r[2] or 0))} for r in rows]
+    return [
+        {"id": int(r[0]), "name": r[1], "avatar_url": r[2], "total_seconds": max(0, int(r[3] or 0))} for r in rows
+    ]
 
 
 def ranked_users_for_game(
@@ -379,6 +381,7 @@ def ranked_users_for_game(
         db.query(
             User.id,
             User.display_name,
+            User.avatar_url,
             (
                 func.coalesce(auto_q.c.auto_seconds, 0)
                 + func.coalesce(hist_q.c.hist_seconds, 0)
@@ -396,7 +399,9 @@ def ranked_users_for_game(
         .limit(limit)
         .all()
     )
-    return [{"id": int(r[0]), "name": r[1], "total_seconds": max(0, int(r[2] or 0))} for r in rows]
+    return [
+        {"id": int(r[0]), "name": r[1], "avatar_url": r[2], "total_seconds": max(0, int(r[3] or 0))} for r in rows
+    ]
 
 
 def activity_over_time(

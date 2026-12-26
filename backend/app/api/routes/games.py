@@ -227,6 +227,69 @@ def rename_game(
     return {"ok": True}
 
 
+@router.delete("/{game_id}")
+def delete_game(
+    game_id: int,
+    guild_id: int = Query(default=0),
+    admin=Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    """Hard delete a game and everything tracked against it.
+
+    Unlike rename, this does NOT require guild data: the games admin lists
+    every catalog row (with a has_guild_data flag), and cleaning up names
+    that are no longer tracked is the point of the action.
+    """
+    guild_id = resolve_guild_id(db, guild_id)
+    game = db.query(Game).filter(Game.id == game_id).first()
+    if not game:
+        raise HTTPException(status_code=404, detail="Game not found")
+
+    # Capture the blast radius BEFORE deleting (same pattern as user
+    # deletion): the audit row's target_game_id FK is ON DELETE SET NULL, so
+    # the deleted game's identity has to live in metadata_json.
+    cascade_counts = {
+        "activity_sessions": db.query(func.count(ActivitySession.id)).filter(ActivitySession.game_id == game.id).scalar() or 0,
+        "manual_playtime": db.query(func.count(ManualPlaytime.id)).filter(ManualPlaytime.game_id == game.id).scalar() or 0,
+        "playtime_adjustments": db.query(func.count(PlaytimeAdjustment.id)).filter(PlaytimeAdjustment.game_id == game.id).scalar() or 0,
+        "game_aliases": db.query(func.count(GameAlias.id)).filter(GameAlias.game_id == game.id).scalar() or 0,
+    }
+
+    # The games FKs are RESTRICT/CASCADE/SET NULL at the DDL level, but
+    # sqlite does not enforce them (no PRAGMA foreign_keys), so the
+    # children and dangling references are cleared explicitly for both
+    # databases.
+    for model in (ActivitySession, ManualPlaytime, PlaytimeAdjustment):
+        db.query(model).filter(model.game_id == game.id).delete(synchronize_session=False)
+    db.query(GameAlias).filter(GameAlias.game_id == game.id).delete(synchronize_session=False)
+    db.query(GameMergeSuggestionState).filter(
+        (GameMergeSuggestionState.source_game_id == game.id) | (GameMergeSuggestionState.target_game_id == game.id)
+    ).delete(synchronize_session=False)
+    db.query(Game).filter(Game.canonical_game_id == game.id).update(
+        {Game.canonical_game_id: None}, synchronize_session=False
+    )
+
+    write_audit_log(
+        db,
+        guild_id=guild_id,
+        action=AuditAction.game_deleted,
+        **audit_actor_fields(admin),
+        target_user_id=None,
+        target_game_id=game.id,
+        change_seconds=None,
+        reason=f"Game deleted: {game.display_name}",
+        metadata_json={
+            "target": {"display_name": game.display_name, "normalized_name": game.normalized_name},
+            "cascade_counts": cascade_counts,
+        },
+        commit=False,
+    )
+
+    db.delete(game)
+    db.commit()
+    return {"ok": True, "deleted_game_id": game.id, "deleted_display_name": game.display_name}
+
+
 @router.get("/{game_id}/aliases")
 def list_game_aliases(
     game_id: int,
