@@ -3,6 +3,7 @@ import dayjs from 'dayjs';
 import { getAudit } from '../api/adminApi';
 import Card from '../components/ui/Card';
 import DataTable from '../components/ui/DataTable';
+import InfoTip from '../components/ui/InfoTip';
 import PageHeader from '../components/ui/PageHeader';
 import { ErrorState } from '../components/ui/StateViews';
 import { formatSignedDuration } from '../utils/time';
@@ -79,7 +80,7 @@ export default function AuditLogPage() {
             { key: 'action', header: 'Action' },
             {
               key: 'change_seconds',
-              header: 'Change',
+              header: <>Change <InfoTip edge label="About the Change column" text="The playtime difference the action applied — positive when time was added, negative when removed. Blank when the action did not change any time." /></>,
               align: 'right',
               render: (row) => (typeof row.change_seconds === 'number' ? formatSignedDuration(row.change_seconds) : '-'),
             },

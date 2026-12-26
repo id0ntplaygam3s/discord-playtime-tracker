@@ -8,6 +8,7 @@ import CurrentSessions from '../components/CurrentSessions';
 import StatCard from '../components/StatCard';
 import { useToast } from '../components/ToastProvider';
 import Card from '../components/ui/Card';
+import InfoTip from '../components/ui/InfoTip';
 import PageHeader from '../components/ui/PageHeader';
 import RankedList, { SplitPlayer } from '../components/ui/RankedList';
 import { EmptyStateBox, ErrorState, LoadingState } from '../components/ui/StateViews';
@@ -376,7 +377,14 @@ export default function DashboardPage() {
             </button>
             {moreOpen && (
               <div className="menu-panel" role="menu">
-                <div className="menu-label">Date range</div>
+                <div className="menu-label">
+                  Date range
+                  <InfoTip
+                    below
+                    text="Longer windows and a custom From/To pair. The chosen range drives every widget on this page and is stored in the URL, so the view can be shared or reloaded."
+                    label="About date ranges"
+                  />
+                </div>
                 {RANGE_KEYS.map((key) => (
                   <button
                     key={key}
@@ -430,7 +438,14 @@ export default function DashboardPage() {
             </button>
             {displayOpen && (
               <div className="menu-panel" role="menu">
-                <div className="menu-label">Dashboard display</div>
+                <div className="menu-label">
+                  Dashboard display
+                  <InfoTip
+                    below
+                    text="How charts and ranked lists are decorated. Choices are remembered on this device (localStorage), not per share link."
+                    label="About display options"
+                  />
+                </div>
                 <label className="menu-check">
                   <input
                     type="checkbox"
@@ -438,6 +453,10 @@ export default function DashboardPage() {
                     onChange={(e) => setOptions({ splitByPlayer: e.target.checked })}
                   />
                   Split games by player
+                  <InfoTip
+                    below
+                    text="Colour each bar by player so you can see who is driving a game's total. Requires the Legend toggle to name the colours."
+                  />
                 </label>
                 <label className="menu-check">
                   <input
@@ -447,6 +466,10 @@ export default function DashboardPage() {
                     onChange={(e) => setOptions({ showLegend: e.target.checked })}
                   />
                   Legend
+                  <InfoTip
+                    below
+                    text="Show the player colour key next to split bars. Only available while Split games by player is on."
+                  />
                 </label>
                 <label className="menu-check">
                   <input
@@ -455,6 +478,10 @@ export default function DashboardPage() {
                     onChange={(e) => setOptions({ showValues: e.target.checked })}
                   />
                   Values
+                  <InfoTip
+                    below
+                    text="Print the numeric total next to each bar or row. Handy for exact numbers; turn off for a cleaner visual comparison."
+                  />
                 </label>
                 <label className="menu-check">
                   <input
@@ -463,6 +490,10 @@ export default function DashboardPage() {
                     onChange={(e) => setOptions({ showRangeDates: e.target.checked })}
                   />
                   Show range dates
+                  <InfoTip
+                    below
+                    text="Add the selected range's start and end dates to the chart caption, so a screenshot or export states its window."
+                  />
                 </label>
                 <label className="menu-check">
                   <input
@@ -471,13 +502,22 @@ export default function DashboardPage() {
                     onChange={(e) => setOptions({ showDateAxis: e.target.checked })}
                   />
                   Show date axis
+                  <InfoTip
+                    below
+                    text="Label the chart's x-axis with bucket dates. Off gives a cleaner sparkline-style view when exact dates do not matter."
+                  />
                 </label>
               </div>
             )}
           </div>
-          <button type="button" className="btn" onClick={handleExportCSV} title="Export dashboard data as CSV">
+          <button type="button" className="btn" onClick={handleExportCSV}>
             Export CSV
           </button>
+          <InfoTip
+            edge
+            label="About CSV export"
+            text="Downloads the data currently on screen — the selected range, game rankings and player lists — as a spreadsheet file."
+          />
         </div>
       </div>
 
@@ -546,6 +586,11 @@ export default function DashboardPage() {
               >
                 All games
               </button>
+              <InfoTip
+                edge
+                label="About player scope"
+                text="This game: who plays the selected game most. All games: overall playtime leaders regardless of title. Select a game in the left list to switch to This game."
+              />
             </div>
           }
         >

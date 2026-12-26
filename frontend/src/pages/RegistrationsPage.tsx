@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { approvePasswordResetRequest, approveRegistration, listPasswordResetRequests, listRegistrations, rejectRegistration } from '../api/adminApi';
 import Card from '../components/ui/Card';
 import DataTable from '../components/ui/DataTable';
+import InfoTip from '../components/ui/InfoTip';
 import PageHeader from '../components/ui/PageHeader';
 import { ErrorState } from '../components/ui/StateViews';
 
@@ -121,7 +122,7 @@ export default function RegistrationsPage() {
             { key: 'status', header: 'Status' },
             {
               key: 'actions',
-              header: 'Actions',
+              header: <>Actions <InfoTip edge label="About registration decisions" text="Approve activates the account with the default registration role from Settings. Reject discards the request. Both are recorded in the audit log." /></>,
               render: (row) => (
                 <span className="row-actions">
                   <button type="button" className="btn btn-sm" onClick={() => void handleApprove(row.account_id)}>
@@ -153,7 +154,7 @@ export default function RegistrationsPage() {
             },
             {
               key: 'actions',
-              header: 'Action',
+              header: <>Action <InfoTip edge label="About password reset approval" text="Generates a reset token to hand to the user; they enter it to set a new password. The token appears in the confirmation message." /></>,
               render: (row) => (
                 <button type="button" className="btn btn-sm" onClick={() => void handleApproveReset(row.request_id)}>
                   Approve Reset

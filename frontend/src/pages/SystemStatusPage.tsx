@@ -3,6 +3,7 @@ import dayjs from 'dayjs';
 import { getSystemStatus } from '../api/adminApi';
 import { useAppPreferences } from '../context/AppPreferencesContext';
 import Card from '../components/ui/Card';
+import InfoTip from '../components/ui/InfoTip';
 import PageHeader from '../components/ui/PageHeader';
 import { formatDuration } from '../utils/time';
 import { SystemStatus } from '../types';
@@ -66,11 +67,19 @@ export default function SystemStatusPage() {
               <strong>Bot uptime:</strong> {formatDuration(Number(status.bot_uptime_seconds || 0))}
             </div>
             <div>
-              <strong>Active sessions:</strong> {status.active_sessions}
+              <strong>Active sessions:</strong> {status.active_sessions}{' '}
+              <InfoTip
+                label="About active sessions"
+                text="Members the bot currently sees playing something in Discord. Zero is normal whenever nobody is online."
+              />
             </div>
             <div>
               <strong>Last Discord event:</strong>{' '}
-              {status.last_discord_event_at ? dayjs(status.last_discord_event_at).format('YYYY-MM-DD HH:mm:ss') : '-'}
+              {status.last_discord_event_at ? dayjs(status.last_discord_event_at).format('YYYY-MM-DD HH:mm:ss') : '-'}{' '}
+              <InfoTip
+                label="About Last Discord event"
+                text="When the bot last received a presence update from Discord. If this stops advancing while members are playing, the bot connection may have stalled."
+              />
             </div>
             <div>
               <strong>Last DB write:</strong>{' '}

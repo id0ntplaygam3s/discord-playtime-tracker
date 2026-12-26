@@ -9,6 +9,7 @@ import {
 } from '../api/adminApi';
 import Card from '../components/ui/Card';
 import DataTable, { type DataTableColumn } from '../components/ui/DataTable';
+import InfoTip from '../components/ui/InfoTip';
 import PageHeader from '../components/ui/PageHeader';
 import { ErrorState } from '../components/ui/StateViews';
 
@@ -171,9 +172,16 @@ export default function PermissionsPage() {
         title="Permissions"
         subtitle="Manage role defaults and per-user overrides."
         actions={
-          <button type="button" className="btn" onClick={() => void handleResetDefaults()}>
-            Reset Permissions To Default
-          </button>
+          <span className="toolbar-actions">
+            <button type="button" className="btn" onClick={() => void handleResetDefaults()}>
+              Reset Permissions To Default
+            </button>
+            <InfoTip
+              edge
+              label="About resetting permissions"
+              text="Restores the role matrix to its defaults and clears every per-user override, so each account falls back to its role. Useful after experimenting with the matrix."
+            />
+          </span>
         }
       />
 
@@ -222,7 +230,7 @@ export default function PermissionsPage() {
                 { key: 'code', header: 'Permission' },
                 {
                   key: 'override',
-                  header: 'Override',
+                  header: <>Override <InfoTip label="About override modes" text="Inherited: follow the account's role defaults. Enabled or Disabled: force this permission on or off for this one account, whatever its role says." /></>,
                   render: (row) => {
                     const mode = overrides[row.code] || 'inherit';
                     return (

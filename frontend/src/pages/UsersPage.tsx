@@ -6,6 +6,7 @@ import { SearchInput, useSearch } from '../components/SearchInput';
 import { useToast } from '../components/ToastProvider';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import DataTable from '../components/ui/DataTable';
+import InfoTip from '../components/ui/InfoTip';
 import PageHeader from '../components/ui/PageHeader';
 import ViewToggle from '../components/ui/ViewToggle';
 import { ErrorState } from '../components/ui/StateViews';
@@ -165,7 +166,7 @@ export default function UsersPage() {
           },
           {
             key: 'total_seconds',
-            header: 'Total playtime',
+            header: <>Total playtime <InfoTip label="About total playtime" text="Combined playtime across all games and all time, straight from the leaderboard — it cannot be filtered by range here. Use Games or a player profile for per-range figures." /></>,
             align: 'right',
             sortable: true,
             render: (row) => formatDuration(totalsByUserId[row.id] || 0),

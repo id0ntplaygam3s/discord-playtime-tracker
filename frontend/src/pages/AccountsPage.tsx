@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useState } from 'react';
 import { adminResetPassword, listAdminUsers, setAccountRole, setAccountStatus, unlockAccount } from '../api/adminApi';
 import Card from '../components/ui/Card';
 import DataTable from '../components/ui/DataTable';
+import InfoTip from '../components/ui/InfoTip';
 import PageHeader from '../components/ui/PageHeader';
 import { SearchInput } from '../components/SearchInput';
 import { ErrorState } from '../components/ui/StateViews';
@@ -140,7 +141,7 @@ export default function AccountsPage() {
             },
             {
               key: 'role',
-              header: 'Role',
+              header: <>Role <InfoTip label="About roles" text="What the account may do: Guest browses only, User is a full member, Admin manages games, users and settings. Changing it applies immediately." /></>,
               render: (row) =>
                 row.account_id ? (
                   <select
@@ -158,7 +159,7 @@ export default function AccountsPage() {
             },
             {
               key: 'status',
-              header: 'Status',
+              header: <>Status <InfoTip edge label="About account statuses" text="Pending: waiting for approval. Active: can sign in. Locked: too many failed logins — clears by itself or with Unlock. Disabled: switched off by an admin until re-enabled." /></>,
               render: (row) =>
                 row.account_id ? (
                   <select
@@ -182,7 +183,7 @@ export default function AccountsPage() {
             },
             {
               key: 'actions',
-              header: 'Actions',
+              header: <>Actions <InfoTip edge label="About account actions" text="Unlock clears a failed-login lockout. Set Reset Target picks which account the password form below will reset." /></>,
               render: (row) =>
                 row.account_id ? (
                   <span className="row-actions">

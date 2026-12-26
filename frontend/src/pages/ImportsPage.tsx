@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { csvImport, csvPreview, listUsers, steamImport, steamPreview } from '../api/adminApi';
 import Card from '../components/ui/Card';
 import DataTable from '../components/ui/DataTable';
+import InfoTip from '../components/ui/InfoTip';
 import PageHeader from '../components/ui/PageHeader';
 import { formatDuration } from '../utils/time';
 
@@ -155,6 +156,10 @@ export default function ImportsPage() {
         actions={
           <label className="inline-check">
             Import mode
+            <InfoTip
+              label="About CSV import mode"
+              text="Add: CSV hours stack on top of each member's existing manual totals. Overwrite: the CSV values replace them, so re-importing a corrected file fixes the totals instead of doubling them."
+            />
             <select
               id="csv-import-mode"
               value={csvImportMode}
@@ -267,6 +272,11 @@ export default function ImportsPage() {
               onChange={(e) => setReplacePreviousSteam(e.target.checked)}
             />
             Replace previous Steam imports for this Steam profile
+            <InfoTip
+              edge
+              label="About replacing Steam imports"
+              text="On: records from an earlier import of the same Steam profile are removed first, so re-importing after the member played more updates history instead of counting it twice. Off: new records are simply added."
+            />
           </label>
           <div className="form-field">
             <label htmlFor="steam-max-games">Max games</label>

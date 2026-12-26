@@ -11,6 +11,7 @@ import {
 import { AdminGameCatalogRow, MergeSuggestionRow } from '../types';
 import Card from '../components/ui/Card';
 import DataTable from '../components/ui/DataTable';
+import InfoTip from '../components/ui/InfoTip';
 import PageHeader from '../components/ui/PageHeader';
 import { SearchInput } from '../components/SearchInput';
 import { ErrorState } from '../components/ui/StateViews';
@@ -215,6 +216,10 @@ export default function GamesAdminPage() {
             <label className="inline-check">
               <input type="checkbox" checked={showHidden} onChange={(e) => setShowHidden(e.target.checked)} />
               Show merged/hidden records
+              <InfoTip
+                label="About hidden and merged records"
+                text="Merged games and hidden records drop out of normal lists but keep their playtime, pointing at the canonical game. Turn this on to review or restore them."
+              />
             </label>
             <SearchInput value={search} onChange={setSearch} placeholder="Search games" ariaLabel="Search games" />
             <button type="button" className="btn" onClick={() => void loadAll()}>
@@ -351,7 +356,7 @@ export default function GamesAdminPage() {
               header: 'Target',
               render: (row) => `#${row.target_game_id} ${row.target_name}`,
             },
-            { key: 'confidence', header: 'Confidence' },
+            { key: 'confidence', header: <>Confidence <InfoTip edge label="About confidence" text="How strongly the two names look like duplicates (high/medium/low), from name matching. It is a suggestion, not a verdict — check before merging." /></> },
             { key: 'reason', header: 'Reason' },
             {
               key: 'actions',
@@ -386,10 +391,14 @@ export default function GamesAdminPage() {
             { key: 'status', header: 'Status', render: (row) => (row.is_hidden ? 'hidden/merged' : 'visible') },
             {
               key: 'canonical',
-              header: 'Canonical Target',
+              header: <>Canonical Target <InfoTip edge label="About canonical targets" text="The game this record was merged into. Its history keeps counting, but it shows up under the canonical game's name." /></>,
               render: (row) => (row.canonical_game_id ? `#${row.canonical_game_id} ${row.canonical_game_name || ''}` : '-'),
             },
-            { key: 'has_data', header: 'Has Data', render: (row) => (row.has_guild_data ? 'yes' : 'no') },
+            {
+              key: 'has_data',
+              header: <>Has Data <InfoTip edge label="About Has Data" text="Whether this game has playtime records in the guild. A 'no' means hiding or merging it loses nothing visible." /></>,
+              render: (row) => (row.has_guild_data ? 'yes' : 'no'),
+            },
             {
               key: 'actions',
               header: 'Action',

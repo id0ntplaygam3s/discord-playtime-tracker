@@ -155,6 +155,16 @@ Related API endpoints:
 - `GET /api/games/meta/merge-suggestions`
 - `POST /api/games/meta/merge-suggestions/{source_game_id}/{target_game_id}/ignore`
 
+## Explanatory tooltips
+
+Non-obvious controls carry a small circular "i" affordance. Hover, keyboard-
+focus or tap it and a bubble explains what the control does or why you might
+change it — settings keys, import modes, admin decisions, graph toggles and
+the dashboard display options all use it. Controls that explain themselves
+stay untipped. The bubbles are portal-rendered, so a scrolling table or panel
+never clips them, and an open menu or dialog keeps painting over a tooltip
+behind it.
+
 ## Next
 
 See [operations](operations.md) for backups and upgrades, or
