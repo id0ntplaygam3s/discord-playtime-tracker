@@ -1,17 +1,46 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import client from '../api/client';
 import { formatDuration } from '../utils/time';
 import { listUsers } from '../api/adminApi';
 import { SearchInput, useSearch } from '../components/SearchInput';
+import Card from '../components/ui/Card';
+import DataTable from '../components/ui/DataTable';
+import PageHeader from '../components/ui/PageHeader';
 
-function normalizeError(err: any, fallback: string): string {
-  const detail = err?.response?.data?.detail;
+type CompareUser = {
+  id: number;
+  display_name: string;
+  username: string;
+  avatar_url?: string | null;
+};
+
+interface CompareRow {
+  user_id: number;
+  display_name: string;
+  total_seconds: number;
+}
+
+interface SharedGamePlayer {
+  user_id: number;
+  display_name: string;
+  total_seconds: number;
+}
+
+interface SharedGame {
+  game_id: number;
+  game_name: string;
+  players: Record<string, SharedGamePlayer>;
+}
+
+function normalizeError(err: unknown, fallback: string): string {
+  const detail = (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
   if (typeof detail === 'string') return detail;
   if (Array.isArray(detail)) {
     return detail
       .map((item) => {
         if (typeof item === 'string') return item;
-        if (item?.msg) return String(item.msg);
+        if (item && typeof item === 'object' && 'msg' in item) return String((item as { msg: unknown }).msg);
         return JSON.stringify(item);
       })
       .join('; ');
@@ -31,28 +60,38 @@ function compareParams(guildId: number, userIds: number[]): URLSearchParams {
 
 export default function ComparePage() {
   const guildId = Number(import.meta.env.VITE_GUILD_ID || 0);
-  const [users, setUsers] = useState<any[]>([]);
+  const [users, setUsers] = useState<CompareUser[]>([]);
   const [selected, setSelected] = useState<number[]>([]);
-  const [compareRows, setCompareRows] = useState<any[]>([]);
-  const [sharedGames, setSharedGames] = useState<any[]>([]);
+  const [compareRows, setCompareRows] = useState<CompareRow[]>([]);
+  const [sharedGames, setSharedGames] = useState<SharedGame[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
 
   const { query, setQuery, filtered: filteredUsers } = useSearch(users, ['display_name', 'username']);
 
   useEffect(() => {
+    let cancelled = false;
     const loadUsers = async () => {
       try {
-        setError(null);
         const data = await listUsers(guildId);
-        setUsers(data);
-      } catch (err: any) {
-        setError(normalizeError(err, 'Failed to load users'));
+        if (!cancelled) {
+          setUsers(data as CompareUser[]);
+          setError(null);
+        }
+      } catch (err) {
+        if (!cancelled) setError(normalizeError(err, 'Failed to load users'));
+      } finally {
+        if (!cancelled) setLoading(false);
       }
     };
     void loadUsers();
+    return () => {
+      cancelled = true;
+    };
   }, [guildId]);
 
   useEffect(() => {
+    let cancelled = false;
     const runCompare = async () => {
       if (selected.length < 2) {
         setCompareRows([]);
@@ -60,105 +99,140 @@ export default function ComparePage() {
         return;
       }
       try {
-        setError(null);
         const params = compareParams(guildId, selected);
         const [compareRes, sharedRes] = await Promise.all([
           client.get('/compare/users', { params }),
           client.get('/compare/shared-games', { params }),
         ]);
+        if (cancelled) return;
         setCompareRows(compareRes.data);
         setSharedGames(sharedRes.data);
-      } catch (err: any) {
-        setError(normalizeError(err, 'Failed to compare users'));
+        setError(null);
+      } catch (err) {
+        if (!cancelled) setError(normalizeError(err, 'Failed to compare users'));
       }
     };
     void runCompare();
+    return () => {
+      cancelled = true;
+    };
   }, [guildId, selected]);
 
   const toggle = (id: number) => {
-    setSelected((prev) => prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]);
+    setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
 
   const selectAll = () => {
-    setSelected(users.map((u) => u.id));
+    setSelected(filteredUsers.map((u) => u.id));
   };
 
   const clearSelected = () => {
     setSelected([]);
   };
 
-  const selectedNames = useMemo(() => users.filter((u) => selected.includes(u.id)).map((u) => u.display_name), [users, selected]);
+  const selectedNames = useMemo(
+    () => users.filter((u) => selected.includes(u.id)).map((u) => u.display_name),
+    [users, selected]
+  );
 
   return (
     <div className="page-grid">
-      {error && <div className="error-box">{error}</div>}
+      <PageHeader
+        title="Compare players"
+        subtitle="Pick two or more players to compare combined totals and shared games."
+      />
 
-      <div className="panel">
-        <h2>Compare Users</h2>
-        <p className="subtle">Select multiple users to compare combined totals.</p>
-        <div className="filters" style={{ marginBottom: 10, flexDirection: 'column', alignItems: 'stretch', gap: 10 }}>
-          <SearchInput value={query} onChange={setQuery} placeholder="Search users..." ariaLabel="Search users" />
+      {error && (
+        <div className="error-banner" role="alert">
+          <span>{error}</span>
+        </div>
+      )}
+
+      <Card
+        title="Choose players"
+        description={selected.length < 2 ? 'Select at least two players to run a comparison.' : undefined}
+        actions={
           <div style={{ display: 'flex', gap: 8 }}>
-            <button type="button" onClick={selectAll}>Select All</button>
-            <button type="button" onClick={clearSelected}>Clear</button>
-          </div>
-        </div>
-        <div className="chip-wrap">
-          {filteredUsers.map((u) => (
-            <button
-              key={u.id}
-              className={selected.includes(u.id) ? 'chip chip-active' : 'chip'}
-              onClick={() => toggle(u.id)}
-              style={{ display: 'flex', alignItems: 'center', gap: 6 }}
-            >
-              {u.avatar_url && (
-                <img src={u.avatar_url} alt="" className="avatar avatar-sm" loading="lazy" />
-              )}
-              {u.display_name}
+            <button type="button" className="btn btn-sm" onClick={selectAll} disabled={loading}>
+              Select all
             </button>
-          ))}
-        </div>
-        <div className="subtle" style={{ marginTop: 8 }}>
-          Selected: {selectedNames.join(', ') || 'None'}
-        </div>
-      </div>
-
-      <div className="panel">
-        <h3>Totals</h3>
-        <div className="table-wrap">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>User</th>
-                <th>Total Playtime</th>
-              </tr>
-            </thead>
-            <tbody>
-              {compareRows.map((row) => (
-                <tr key={row.user_id}>
-                  <td>{row.display_name}</td>
-                  <td>{formatDuration(row.total_seconds)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      <div className="panel">
-        <h3>Shared Games</h3>
-        {sharedGames.length === 0 && <div className="empty">No shared games for the current selection.</div>}
-        {sharedGames.map((game: any) => (
-          <div key={game.game_id} className="session-item">
-            <div className="session-user">{game.game_name}</div>
-            {Object.values(game.players).map((player: any) => (
-              <div className="session-time" key={player.user_id}>
-                {player.display_name}: {formatDuration(player.total_seconds)}
-              </div>
-            ))}
+            <button type="button" className="btn btn-sm" onClick={clearSelected} disabled={selected.length === 0}>
+              Clear
+            </button>
           </div>
-        ))}
-      </div>
+        }
+      >
+        {loading ? (
+          <div className="skeleton-card" />
+        ) : (
+          <>
+            <SearchInput value={query} onChange={setQuery} placeholder="Search users..." ariaLabel="Search users" />
+            <div className="chip-wrap" style={{ marginTop: 10 }} role="group" aria-label="Players to compare">
+              {filteredUsers.map((u) => (
+                <button
+                  key={u.id}
+                  type="button"
+                  className={selected.includes(u.id) ? 'chip is-active' : 'chip'}
+                  aria-pressed={selected.includes(u.id)}
+                  onClick={() => toggle(u.id)}
+                >
+                  {u.avatar_url && <img src={u.avatar_url} alt="" className="avatar avatar-sm" loading="lazy" />}
+                  {u.display_name}
+                </button>
+              ))}
+              {filteredUsers.length === 0 && <div className="subtle">No players match your search.</div>}
+            </div>
+            <div className="subtle" style={{ marginTop: 8 }}>
+              Selected: {selectedNames.join(', ') || 'None'}
+            </div>
+          </>
+        )}
+      </Card>
+
+      {selected.length >= 2 && (
+        <>
+          <Card title="Totals" description="Combined playtime for the selected players.">
+            <DataTable<CompareRow>
+              columns={[
+                {
+                  key: 'display_name',
+                  header: 'Player',
+                  render: (row) => <Link to={`/users/${row.user_id}`}>{row.display_name}</Link>,
+                },
+                {
+                  key: 'total_seconds',
+                  header: 'Total playtime',
+                  align: 'right',
+                  render: (row) => formatDuration(row.total_seconds),
+                },
+              ]}
+              rows={compareRows}
+              rowKey={(row) => row.user_id}
+              emptyMessage="No totals for the current selection."
+              caption="Selected players by combined playtime"
+            />
+          </Card>
+
+          <Card title="Shared games" description="Games both players have tracked time in.">
+            {sharedGames.length === 0 ? (
+              <div className="state-box">
+                <div className="state-box-title">No shared games for the current selection.</div>
+              </div>
+            ) : (
+              sharedGames.map((game) => (
+                <div key={game.game_id} className="session-item">
+                  <div className="session-user">{game.game_name}</div>
+                  {Object.values(game.players).map((player) => (
+                    <div className="session-time" key={player.user_id}>
+                      {player.display_name}: {formatDuration(player.total_seconds)}
+                    </div>
+                  ))}
+                </div>
+              ))
+            )}
+          </Card>
+        </>
+      )}
     </div>
   );
 }
