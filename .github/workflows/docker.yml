@@ -213,14 +213,18 @@ jobs:
         id: version
         run: |
           if [ "${{ github.event_name }}" = "push" ] && [ "${{ steps.prepare.outputs.release }}" = "true" ]; then
-            echo "VERSION=v${{ steps.prepare.outputs.version }}" >> $GITHUB_OUTPUT
+            V="v${{ steps.prepare.outputs.version }}"
           elif [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "${{ github.event.inputs.tag }}" ]; then
-            echo "VERSION=${{ github.event.inputs.tag }}" >> $GITHUB_OUTPUT
+            V="${{ github.event.inputs.tag }}"
           elif [ "${{ github.event_name }}" = "release" ]; then
-            echo "VERSION=${{ github.event.release.tag_name }}" >> $GITHUB_OUTPUT
+            V="${{ github.event.release.tag_name }}"
           else
-            echo "VERSION=$(date +%Y%m%d)-${{ github.sha }}" >> $GITHUB_OUTPUT
+            V="$(date +%Y%m%d)-${{ github.sha }}"
           fi
+          echo "VERSION=$V" >> $GITHUB_OUTPUT
+          # Baked into the backend image (APP_VERSION build arg) so /api/health
+          # reports the release version in the dashboard footer.
+          echo "APP_VERSION=${V#v}" >> $GITHUB_OUTPUT
 
       - name: Build and push backend
         if: needs.detect-changes.outputs.backend == 'true'
@@ -229,6 +233,8 @@ jobs:
           context: ./backend
           platforms: linux/amd64,linux/arm64
           push: true
+          build-args: |
+            APP_VERSION=${{ steps.version.outputs.APP_VERSION }}
           tags: |
             ${{ secrets.DOCKERHUB_USERNAME }}/discord-playtime-tracker-backend:${{ steps.version.outputs.VERSION }}
             ${{ secrets.DOCKERHUB_USERNAME }}/discord-playtime-tracker-backend:latest
