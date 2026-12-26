@@ -435,6 +435,13 @@ def activity_over_time(
             AND (s.ended_at IS NULL OR s.ended_at >= s.started_at)
                         AND (CAST(:from_dt AS timestamptz) IS NULL OR COALESCE(s.ended_at, NOW()) > CAST(:from_dt AS timestamptz))
                         AND (CAST(:to_dt AS timestamptz) IS NULL OR s.started_at < CAST(:to_dt AS timestamptz))
+            -- Clip buckets to the requested window: a session that started
+            -- before the window must not add pre-window day buckets, so the
+            -- chart always matches its caption.
+            AND (CAST(:from_dt AS timestamptz) IS NULL
+              OR gs >= date_trunc('day', timezone(:tz, CAST(:from_dt AS timestamptz))))
+            AND (CAST(:to_dt AS timestamptz) IS NULL
+              OR gs < date_trunc('day', timezone(:tz, CAST(:to_dt AS timestamptz))) + interval '1 day')
         ) split
         GROUP BY (date_trunc(:g, bucket_local) AT TIME ZONE :tz)
         ORDER BY bucket ASC
