@@ -43,6 +43,10 @@ exact view:
   dates, date axis) and bucket granularity in `localStorage`; they are not
   part of the URL.
 - `Export CSV` downloads the current dashboard slice.
+- The player card has a `This game` / `All games` scope toggle. Picking a game
+  in the top games list switches the card to `This game`, and the card title
+  shows the game name only in that scope (otherwise it reads `Top players`).
+  Player entries show Discord avatars where the player has one.
 - The footer shows the running release version (`VersionChip`, served by
   `/api/health`), updated automatically with every release.
 
