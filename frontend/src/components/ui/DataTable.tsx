@@ -16,6 +16,7 @@ interface DataTableProps<Row> {
   sortDir?: 'asc' | 'desc';
   onSort?: (key: string) => void;
   onRowClick?: (row: Row) => void;
+  isSelected?: (row: Row) => boolean;
   loading?: boolean;
   emptyMessage?: string;
   caption?: string;
@@ -29,6 +30,7 @@ export default function DataTable<Row>({
   sortDir,
   onSort,
   onRowClick,
+  isSelected,
   loading = false,
   emptyMessage = 'No rows.',
   caption,
@@ -75,6 +77,7 @@ export default function DataTable<Row>({
           {rows.map((row, index) => (
             <tr
               key={rowKey(row)}
+              className={isSelected?.(row) ? 'is-selected' : undefined}
               {...(onRowClick
                 ? {
                     onClick: () => onRowClick(row),
