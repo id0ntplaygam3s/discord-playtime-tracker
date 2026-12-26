@@ -291,6 +291,11 @@ export async function renameGame(guildId: number, gameId: number, displayName: s
   return data;
 }
 
+export async function deleteGame(guildId: number, gameId: number) {
+  const { data } = await client.delete(`/games/${gameId}`, { params: { guild_id: guildId } });
+  return data;
+}
+
 export async function mergeGames(guildId: number, sourceGameId: number, targetGameId: number, reason: string) {
   const { data } = await client.post('/games/merge', {
     guild_id: guildId,

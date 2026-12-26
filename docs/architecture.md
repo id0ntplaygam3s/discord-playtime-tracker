@@ -68,6 +68,7 @@ Module map, runtime shape, API summary and deployment variants for the stack.
 - `GET /api/games/{game_id}`
 - `GET /api/games/{game_id}/users`
 - `GET /api/games/{game_id}/sessions`
+- `DELETE /api/games/{game_id}`
 - `POST /api/management/steam/preview`
 - `POST /api/management/steam/import`
 

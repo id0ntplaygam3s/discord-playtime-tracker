@@ -79,6 +79,7 @@ class AuditAction(str, enum.Enum):
     game_created = "game_created"
     game_canonical_changed = "game_canonical_changed"
     game_unmerged = "game_unmerged"
+    game_deleted = "game_deleted"
     merge_suggestion_ignored = "merge_suggestion_ignored"
     merge_suggestion_accepted = "merge_suggestion_accepted"
 
