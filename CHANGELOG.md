@@ -7,6 +7,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- UI/UX overhaul across every page: shared page headers, card/stat-grid
+  layouts, list + chart view toggles on the Games and Users pages, and a
+  consistent toolbar/error/loading treatment.
+- Dashboard: single URL-stored date range and selected game (shareable
+  links), quick-range pills (7d/30d/YTD/All + More menu), persisted display
+  options (legend, values, range dates, date axis), and CSV export of the
+  current slice.
+- Four themes: System, Dark, High-contrast and Light, with theme-aware
+  charts.
+- Footer version chip: the running release version comes from
+  `/api/health`; the backend image bakes the release tag via an
+  `APP_VERSION` build arg (runtime env still wins).
+- Accessibility: WCAG AA contrast in all themes, visible focus outlines,
+  `prefers-reduced-motion` support, 44px touch targets on small screens, and
+  keyboard support (Escape/outside-click) for menus and dialogs.
+- Tests: vitest unit tests for range/granularity logic and a Playwright
+  layout smoke test (no horizontal overflow at 1440px and 390px) wired into
+  CI.
+
+### Changed
+
+- Dashboard range captions are derived from the actual bucket data, so a
+  partially elapsed custom range is labelled correctly instead of implying a
+  full window.
+- Removed dead components (`DateRangeTabs`, `EmptyState`, `SkeletonLoader`)
+  and replaced one-off inline styles with shared utility classes.
+
+### Fixed
+
+- N-day custom ranges now align to calendar days and clip bucket data to the
+  requested window on both the API and chart sides.
+
 ## [1.2.0] - 2026-12-26
 
 ### Added

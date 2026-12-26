@@ -32,7 +32,7 @@ is kept in sync with `backend/app/core/config.py`.
 | `SESSION_RETENTION_DAYS` | Days to keep active sessions | (none - unlimited) |
 | `RETENTION_CHECK_INTERVAL_MINUTES` | How often to check for expired sessions | `60` |
 | `CORS_ALLOW_ORIGINS` | Comma-separated allowed origins (`*` = any) | `*` |
-| `APP_VERSION` | App version string | `1.0.0` |
+| `APP_VERSION` | App version string shown by `/api/health` and the dashboard footer. CI bakes the release tag into the image as a build arg; this env var overrides at runtime. | `1.0.0` |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | JWT token expiry time | `720` (12h) |
 | `DOCKERHUB_NAMESPACE` | Docker Hub namespace for images | `id0ntplaygam3s` |
 | `APP_IMAGE_TAG` | Docker image tag | `latest` |
