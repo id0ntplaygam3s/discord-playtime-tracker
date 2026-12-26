@@ -1,48 +1,62 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { getGameUsers, getTopGames } from '../api/trackerApi';
-import DateRangeTabs from '../components/DateRangeTabs';
 import TopUsersChart from '../charts/TopUsersChart';
 import { SearchInput, useSearch } from '../components/SearchInput';
-import { SkeletonTable } from '../components/SkeletonLoader';
-import { DateRangeKey } from '../types';
+import Card from '../components/ui/Card';
+import DataTable from '../components/ui/DataTable';
+import DateRange from '../components/ui/DateRange';
+import PageHeader from '../components/ui/PageHeader';
+import ViewToggle from '../components/ui/ViewToggle';
+import { ErrorState, LoadingState } from '../components/ui/StateViews';
+import { DateRangeKey, GameUserPlaytime, RankedPlaytime } from '../types';
 import { selectedGameRangeOptions } from '../utils/dateRanges';
 import { formatDuration } from '../utils/time';
 
+const ROW_LIMITS = [30, 50, 100, 250, 0];
+const ALL_ROWS_LIMIT = 5000;
+
 export default function GamesPage() {
   const guildId = Number(import.meta.env.VITE_GUILD_ID || 0);
-  const ALL_ROWS_LIMIT = 5000;
   const [rowLimit, setRowLimit] = useState<number>(50);
-  const [rows, setRows] = useState<any[]>([]);
+  const [rows, setRows] = useState<RankedPlaytime[]>([]);
   const [selectedGameId, setSelectedGameId] = useState<number>(0);
-  const [selectedUsers, setSelectedUsers] = useState<any[]>([]);
+  const [selectedUsers, setSelectedUsers] = useState<GameUserPlaytime[]>([]);
   const [selectedGameRange, setSelectedGameRange] = useState<DateRangeKey>('all');
   const [selectedFrom, setSelectedFrom] = useState('');
   const [selectedTo, setSelectedTo] = useState('');
   const [showValues, setShowValues] = useState(true);
   const [loadingBreakdown, setLoadingBreakdown] = useState(false);
+  const [sortKey, setSortKey] = useState<'name' | 'total_seconds'>('total_seconds');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [reloadTick, setReloadTick] = useState(0);
 
   const selectedGame = useMemo(() => rows.find((r) => r.id === selectedGameId), [rows, selectedGameId]);
-
   const { query, setQuery, filtered } = useSearch(rows, ['name']);
 
   useEffect(() => {
+    let cancelled = false;
     const load = async () => {
+      setLoading(true);
+      setError(null);
       try {
-        setLoading(true);
         const games = await getTopGames(guildId, 'combined', rowLimit <= 0 ? ALL_ROWS_LIMIT : rowLimit);
+        if (cancelled) return;
         setRows(games);
-        setSelectedGameId((current) => (games.some((g: any) => g.id === current) ? current : games[0]?.id || 0));
-      } catch (err: any) {
-        setError(err?.response?.data?.detail || 'Failed to load games');
+        setSelectedGameId((current) => (games.some((g) => g.id === current) ? current : games[0]?.id || 0));
+      } catch (err) {
+        if (!cancelled) setError((err as { response?: { data?: { detail?: string } } })?.response?.data?.detail || 'Failed to load games');
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     };
     void load();
-  }, [guildId, rowLimit]);
+    return () => {
+      cancelled = true;
+    };
+  }, [guildId, rowLimit, reloadTick]);
 
   useEffect(() => {
     let cancelled = false;
@@ -71,112 +85,152 @@ export default function GamesPage() {
         if (!cancelled) setLoadingBreakdown(false);
       }
     };
-
     void loadBreakdown();
     return () => {
       cancelled = true;
     };
   }, [guildId, selectedGameId, selectedGameRange, selectedFrom, selectedTo]);
 
+  const handleSort = (key: string) => {
+    const next = key as 'name' | 'total_seconds';
+    if (next === sortKey) {
+      setSortDir((dir) => (dir === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortKey(next);
+      setSortDir(next === 'name' ? 'asc' : 'desc');
+    }
+  };
+
+  const sorted = useMemo(() => {
+    const copy = [...filtered];
+    copy.sort((a, b) => {
+      const cmp = sortKey === 'name' ? a.name.localeCompare(b.name) : a.total_seconds - b.total_seconds;
+      return sortDir === 'asc' ? cmp : -cmp;
+    });
+    return copy;
+  }, [filtered, sortKey, sortDir]);
+
   if (loading) {
     return (
       <div className="page-grid">
-        <div className="panel">
-          <h2>Games</h2>
-          <SkeletonTable rows={5} />
+        <PageHeader title="Games" subtitle="Loading…" />
+        <div className="two-col">
+          <div className="skeleton-card" />
+          <div className="skeleton-card" />
         </div>
+      </div>
+    );
+  }
+
+  if (error && rows.length === 0) {
+    return (
+      <div className="page-grid">
+        <PageHeader title="Games" />
+        <ErrorState message={error} onRetry={() => setReloadTick((tick) => tick + 1)} />
       </div>
     );
   }
 
   return (
     <div className="page-grid">
-      <div className="top-row">
-        <h2>Games</h2>
-        <div className="filters">
-          <SearchInput value={query} onChange={setQuery} placeholder="Search games..." ariaLabel="Search games" />
-          <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-            Rows
-            <select value={String(rowLimit)} onChange={(e) => setRowLimit(Number(e.target.value))}>
-              <option value="30">30</option>
-              <option value="50">50</option>
-              <option value="100">100</option>
-              <option value="250">250</option>
-              <option value="0">All</option>
-            </select>
-          </label>
-          <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-            <input type="checkbox" checked={showValues} onChange={(e) => setShowValues(e.target.checked)} />
-            Values
-          </label>
+      <PageHeader
+        title="Games"
+        subtitle={
+          <>
+            {filtered.length} of {rows.length} games · click a row to see who plays it
+          </>
+        }
+        actions={<ViewToggle listPath="/games" chartPath="/games-graph" />}
+      />
+
+      {error && (
+        <div className="error-banner" role="alert">
+          <span>{error}</span>
+          <button type="button" className="btn" onClick={() => setReloadTick((tick) => tick + 1)}>
+            Retry
+          </button>
         </div>
+      )}
+
+      <div className="dashboard-toolbar">
+        <SearchInput value={query} onChange={setQuery} placeholder="Search games..." ariaLabel="Search games" />
+        <label className="inline-check">
+          Rows
+          <select value={String(rowLimit)} onChange={(e) => setRowLimit(Number(e.target.value))}>
+            {ROW_LIMITS.map((limit) => (
+              <option key={limit} value={limit}>
+                {limit <= 0 ? 'All' : limit}
+              </option>
+            ))}
+          </select>
+        </label>
       </div>
 
-      {error && <div className="error-box">{error}</div>}
-
       <section className="two-col">
-        <div className="panel">
-          <h3>Game Totals</h3>
-          <div className="subtle" style={{ marginBottom: 10 }}>
-            Showing {filtered.length} of {rows.length} games. Click any row to view who contributes to that total.
-          </div>
-          {filtered.length === 0 ? (
-            <div className="empty-state">
-              <div className="empty-state-icon">🎮</div>
-              <div className="empty-state-title">No games found</div>
-              <div className="empty-state-desc">No games match your search.</div>
-            </div>
-          ) : (
-            <div className="table-wrap">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Game</th>
-                    <th>Total Playtime</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filtered.map((row) => (
-                    <tr
-                      key={row.id}
-                      onClick={() => setSelectedGameId(row.id)}
-                      style={{ background: selectedGameId === row.id ? 'rgba(34, 211, 238, 0.12)' : 'transparent', cursor: 'pointer' }}
-                    >
-                      <td><Link to={`/games/${row.id}`}>{row.name}</Link></td>
-                      <td>{formatDuration(row.total_seconds)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
+        <Card title="Game totals" description="Combined automatic, historical and adjusted playtime.">
+          <DataTable<RankedPlaytime>
+            columns={[
+              {
+                key: 'name',
+                header: 'Game',
+                sortable: true,
+                render: (row) => <Link to={`/games/${row.id}`}>{row.name}</Link>,
+              },
+              {
+                key: 'total_seconds',
+                header: 'Total playtime',
+                align: 'right',
+                sortable: true,
+                render: (row) => formatDuration(row.total_seconds),
+              },
+            ]}
+            rows={sorted}
+            rowKey={(row) => row.id}
+            sortKey={sortKey}
+            sortDir={sortDir}
+            onSort={handleSort}
+            onRowClick={(row) => setSelectedGameId(row.id)}
+            isSelected={(row) => row.id === selectedGameId}
+            emptyMessage={query ? 'No games match your search.' : 'No games tracked yet.'}
+            caption="Games ranked by combined playtime"
+          />
+        </Card>
 
-        <div className="panel">
-          <h3>{selectedGame ? `Most Active In ${selectedGame.name}` : 'Select a game'}</h3>
-          <DateRangeTabs
+        <Card
+          title={selectedGame ? `Most active in ${selectedGame.name}` : 'Select a game'}
+          description={selectedGameRange === 'custom' ? 'Custom range applies to this game only.' : undefined}
+          actions={
+            <label className="inline-check">
+              <input
+                type="checkbox"
+                checked={showValues}
+                onChange={(e) => setShowValues(e.target.checked)}
+              />
+              Values
+            </label>
+          }
+        >
+          <DateRange
             options={selectedGameRangeOptions}
             value={selectedGameRange}
             onChange={setSelectedGameRange}
+            customFrom={selectedFrom}
+            customTo={selectedTo}
+            onCustomChange={(from, to) => {
+              setSelectedFrom(from);
+              setSelectedTo(to);
+            }}
             ariaLabel="Game page activity range"
           />
-          {selectedGameRange === 'custom' && (
-            <div className="form-grid-3" style={{ marginBottom: 8 }}>
-              <input type="date" value={selectedFrom} onChange={(e) => setSelectedFrom(e.target.value)} />
-              <input type="date" value={selectedTo} onChange={(e) => setSelectedTo(e.target.value)} />
-              <div className="subtle">Custom range applies to this game only.</div>
-            </div>
-          )}
-          <TopUsersChart
-            data={selectedUsers}
-            title=""
-            height={320}
-            showValues={showValues}
-            frameless
-          />
-          {loadingBreakdown && <div className="subtle" style={{ marginTop: 8 }}>Loading player breakdown...</div>}
-        </div>
+          <div style={{ marginTop: 12 }}>
+            {loadingBreakdown ? (
+              <LoadingState label="Loading player breakdown…" />
+            ) : (
+              <TopUsersChart data={selectedUsers} title="" height={320} showValues={showValues} frameless />
+            )}
+          </div>
+        </Card>
       </section>
-      </div>
+    </div>
   );
 }

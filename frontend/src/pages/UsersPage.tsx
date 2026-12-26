@@ -1,126 +1,208 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { getTopUsers } from '../api/trackerApi';
 import { deleteUser, getMe, listUsers } from '../api/adminApi';
+import { getTopUsers } from '../api/trackerApi';
 import { SearchInput, useSearch } from '../components/SearchInput';
-import { SkeletonTable } from '../components/SkeletonLoader';
+import { useToast } from '../components/ToastProvider';
+import ConfirmDialog from '../components/ui/ConfirmDialog';
+import DataTable from '../components/ui/DataTable';
+import PageHeader from '../components/ui/PageHeader';
+import ViewToggle from '../components/ui/ViewToggle';
+import { ErrorState } from '../components/ui/StateViews';
 import { formatDuration } from '../utils/time';
+
+type UserRow = {
+  id: number;
+  display_name: string;
+  username: string;
+  avatar_url?: string | null;
+};
 
 export default function UsersPage() {
   const guildId = Number(import.meta.env.VITE_GUILD_ID || 0);
-  const [rows, setRows] = useState<any[]>([]);
+  const { addToast } = useToast();
+  const [rows, setRows] = useState<UserRow[]>([]);
   const [totalsByUserId, setTotalsByUserId] = useState<Record<number, number>>({});
   const [isAdmin, setIsAdmin] = useState(false);
+  const [sortKey, setSortKey] = useState<'display_name' | 'total_seconds'>('total_seconds');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
+  const [pendingDelete, setPendingDelete] = useState<UserRow | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [reloadTick, setReloadTick] = useState(0);
 
   const { query, setQuery, filtered } = useSearch(rows, ['display_name', 'username']);
 
   useEffect(() => {
+    let cancelled = false;
     const load = async () => {
+      setLoading(true);
+      setError(null);
       try {
-        setLoading(true);
-        const [users, ranked, me] = await Promise.all([listUsers(guildId), getTopUsers(guildId, 'combined'), getMe()]);
+        const [users, ranked, me] = await Promise.all([
+          listUsers(guildId),
+          getTopUsers(guildId, 'combined'),
+          getMe(),
+        ]);
+        if (cancelled) return;
         const totalMap: Record<number, number> = {};
-        for (const row of ranked) {
-          totalMap[row.id] = row.total_seconds;
-        }
+        for (const row of ranked) totalMap[row.id] = row.total_seconds;
         setTotalsByUserId(totalMap);
-        setRows(users || []);
+        setRows((users as UserRow[]) || []);
         setIsAdmin(me.role === 'admin');
-      } catch (err: any) {
-        setError(err?.response?.data?.detail || 'Failed to load users');
+      } catch (err) {
+        if (!cancelled)
+          setError((err as { response?: { data?: { detail?: string } } })?.response?.data?.detail || 'Failed to load users');
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     };
     void load();
-  }, [guildId]);
+    return () => {
+      cancelled = true;
+    };
+  }, [guildId, reloadTick]);
 
-  const handleDelete = async (userId: number, displayName: string) => {
-    const ok = window.confirm(`Delete user ${displayName} and all tracked sessions/manual entries/adjustments?`);
-    if (!ok) return;
+  const handleSort = (key: string) => {
+    const next = key as 'display_name' | 'total_seconds';
+    if (next === sortKey) {
+      setSortDir((dir) => (dir === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortKey(next);
+      setSortDir(next === 'display_name' ? 'asc' : 'desc');
+    }
+  };
 
-    setError(null);
-    setMessage(null);
+  const sorted = useMemo(() => {
+    const copy = [...filtered];
+    copy.sort((a, b) => {
+      const cmp =
+        sortKey === 'display_name'
+          ? a.display_name.localeCompare(b.display_name)
+          : (totalsByUserId[a.id] || 0) - (totalsByUserId[b.id] || 0);
+      return sortDir === 'asc' ? cmp : -cmp;
+    });
+    return copy;
+  }, [filtered, sortKey, sortDir, totalsByUserId]);
+
+  const confirmDelete = async () => {
+    if (!pendingDelete) return;
+    setDeleting(true);
     try {
-      await deleteUser(guildId, userId);
-      setRows((prev) => prev.filter((row) => row.id !== userId));
+      await deleteUser(guildId, pendingDelete.id);
+      setRows((prev) => prev.filter((row) => row.id !== pendingDelete.id));
       setTotalsByUserId((prev) => {
         const next = { ...prev };
-        delete next[userId];
+        delete next[pendingDelete.id];
         return next;
       });
-      setMessage(`Deleted ${displayName}.`);
-    } catch (err: any) {
-      setError(err?.response?.data?.detail || 'Failed to delete user');
+      addToast(`Deleted ${pendingDelete.display_name}.`, 'success');
+      setPendingDelete(null);
+    } catch (err) {
+      setError((err as { response?: { data?: { detail?: string } } })?.response?.data?.detail || 'Failed to delete user');
+      setPendingDelete(null);
+    } finally {
+      setDeleting(false);
     }
   };
 
   if (loading) {
     return (
-      <div className="panel">
-        <h2>Users</h2>
-        <SkeletonTable rows={5} />
+      <div className="page-grid">
+        <PageHeader title="Players" subtitle="Loading…" />
+        <div className="skeleton-card" />
+      </div>
+    );
+  }
+
+  if (error && rows.length === 0) {
+    return (
+      <div className="page-grid">
+        <PageHeader title="Players" />
+        <ErrorState message={error} onRetry={() => setReloadTick((tick) => tick + 1)} />
       </div>
     );
   }
 
   return (
-    <div className="panel">
-      <div className="top-row" style={{ marginBottom: 16 }}>
-        <h2>Users</h2>
-        <SearchInput value={query} onChange={setQuery} placeholder="Search users..." ariaLabel="Search users" />
-      </div>
-      {error && <div className="error-box">{error}</div>}
-      {message && <div className="success-box">{message}</div>}
-      {filtered.length === 0 ? (
-        <div className="empty-state">
-          <div className="empty-state-icon">👥</div>
-          <div className="empty-state-title">No users found</div>
-          <div className="empty-state-desc">
-            {query ? 'No users match your search.' : 'No users have been tracked yet.'}
-          </div>
-        </div>
-      ) : (
-        <div className="table-wrap">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Player</th>
-                <th>Total Playtime</th>
-                {isAdmin && <th>Actions</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map((row) => (
-                <tr key={row.id}>
-                  <td>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                      {row.avatar_url && (
-                        <img
-                          src={row.avatar_url}
-                          alt=""
-                          className="avatar"
-                          loading="lazy"
-                        />
-                      )}
-                      <Link to={`/users/${row.id}`}>{row.display_name}</Link>
-                    </div>
-                  </td>
-                  <td>{formatDuration(totalsByUserId[row.id] || 0)}</td>
-                  {isAdmin && (
-                    <td>
-                      <button type="button" onClick={() => void handleDelete(row.id, row.display_name)}>Delete</button>
-                    </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+    <div className="page-grid">
+      <PageHeader
+        title="Players"
+        subtitle={
+          <>
+            {filtered.length} of {rows.length} players · click a name for the full profile
+          </>
+        }
+        actions={<ViewToggle listPath="/users" chartPath="/users-graph" />}
+      />
+
+      {error && (
+        <div className="error-banner" role="alert">
+          <span>{error}</span>
+          <button type="button" className="btn" onClick={() => setReloadTick((tick) => tick + 1)}>
+            Retry
+          </button>
         </div>
       )}
+
+      <div className="dashboard-toolbar">
+        <SearchInput value={query} onChange={setQuery} placeholder="Search users..." ariaLabel="Search users" />
+      </div>
+
+      <DataTable<UserRow>
+        columns={[
+          {
+            key: 'display_name',
+            header: 'Player',
+            sortable: true,
+            render: (row) => (
+              <span className="player-cell">
+                {row.avatar_url ? <img src={row.avatar_url} alt="" className="avatar" loading="lazy" /> : null}
+                <Link to={`/users/${row.id}`}>{row.display_name}</Link>
+              </span>
+            ),
+          },
+          {
+            key: 'total_seconds',
+            header: 'Total playtime',
+            align: 'right',
+            sortable: true,
+            render: (row) => formatDuration(totalsByUserId[row.id] || 0),
+          },
+          ...(isAdmin
+            ? [
+                {
+                  key: 'actions',
+                  header: 'Actions',
+                  render: (row: UserRow) => (
+                    <button type="button" className="btn" onClick={() => setPendingDelete(row)}>
+                      Delete
+                    </button>
+                  ),
+                },
+              ]
+            : []),
+        ]}
+        rows={sorted}
+        rowKey={(row) => row.id}
+        sortKey={sortKey}
+        sortDir={sortDir}
+        onSort={handleSort}
+        emptyMessage={query ? 'No users match your search.' : 'No users have been tracked yet.'}
+        caption="Players ranked by combined playtime"
+      />
+
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        title={pendingDelete ? `Delete ${pendingDelete.display_name}?` : 'Delete user'}
+        body="All tracked sessions, manual entries and adjustments for this player are removed. This cannot be undone."
+        confirmLabel="Delete"
+        danger
+        busy={deleting}
+        onConfirm={() => void confirmDelete()}
+        onCancel={() => setPendingDelete(null)}
+      />
     </div>
   );
 }
