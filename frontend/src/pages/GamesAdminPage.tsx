@@ -9,6 +9,11 @@ import {
   unmergeGame,
 } from '../api/adminApi';
 import { AdminGameCatalogRow, MergeSuggestionRow } from '../types';
+import Card from '../components/ui/Card';
+import DataTable from '../components/ui/DataTable';
+import PageHeader from '../components/ui/PageHeader';
+import { SearchInput } from '../components/SearchInput';
+import { ErrorState } from '../components/ui/StateViews';
 
 export default function GamesAdminPage() {
   const guildId = Number(import.meta.env.VITE_GUILD_ID || 0);
@@ -79,7 +84,11 @@ export default function GamesAdminPage() {
     if (!token) return games;
     return games.filter((g) => {
       const canonical = (g.canonical_game_name || '').toLowerCase();
-      return g.display_name.toLowerCase().includes(token) || g.normalized_name.toLowerCase().includes(token) || canonical.includes(token);
+      return (
+        g.display_name.toLowerCase().includes(token) ||
+        g.normalized_name.toLowerCase().includes(token) ||
+        canonical.includes(token)
+      );
     });
   }, [games, search]);
 
@@ -178,166 +187,228 @@ export default function GamesAdminPage() {
     }
   };
 
+  if (loading && games.length === 0 && !error) {
+    return (
+      <div className="page-grid">
+        <PageHeader title="Games Admin" subtitle="Loading…" />
+        <div className="skeleton-card" />
+      </div>
+    );
+  }
+
+  if (error && games.length === 0) {
+    return (
+      <div className="page-grid">
+        <PageHeader title="Games Admin" />
+        <ErrorState message={error} onRetry={() => void loadAll()} />
+      </div>
+    );
+  }
+
   return (
     <div className="page-grid">
-      <div className="panel">
-        <h2>Games Admin</h2>
-        <p className="subtle">Rename games, merge duplicate identities, unmerge when needed, and review merge suggestions.</p>
-        <div className="form-row">
-          <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <input type="checkbox" checked={showHidden} onChange={(e) => setShowHidden(e.target.checked)} />
-            Show merged/hidden records
-          </label>
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search games" />
-          <button type="button" onClick={() => void loadAll()}>
-            Refresh
-          </button>
-        </div>
-      </div>
-
-      {error && <div className="error-box">{error}</div>}
-      {message && <div className="success-box">{message}</div>}
-      {loading && <div className="panel">Loading admin game data...</div>}
-
-      <form className="panel" onSubmit={handleRename}>
-        <h3>Rename Game</h3>
-        <div className="form-grid-3">
-          <select
-            value={renameGameId}
-            onChange={(e) => {
-              const id = Number(e.target.value);
-              setRenameGameId(id);
-              const found = games.find((g) => g.id === id);
-              if (found) setRenameTitle(found.display_name);
-            }}
-          >
-            {games.map((g) => (
-              <option key={g.id} value={g.id}>
-                #{g.id} {g.display_name}{g.is_hidden ? ' (hidden)' : ''}
-              </option>
-            ))}
-          </select>
-          <input value={renameTitle} onChange={(e) => setRenameTitle(e.target.value)} placeholder="New game title" />
-          <button type="submit">Apply Rename</button>
-        </div>
-      </form>
-
-      <form className="panel" onSubmit={handleMerge}>
-        <h3>Merge Games</h3>
-        <div className="subtle" style={{ marginBottom: 8 }}>
-          Source becomes hidden and points to target as canonical. Historical records are not rewritten.
-        </div>
-        <div className="form-grid-4">
-          <select value={mergeSourceId} onChange={(e) => setMergeSourceId(Number(e.target.value))}>
-            {visibleGames.map((g) => (
-              <option key={g.id} value={g.id}>
-                Source: #{g.id} {g.display_name}
-              </option>
-            ))}
-          </select>
-          <select value={mergeTargetId} onChange={(e) => setMergeTargetId(Number(e.target.value))}>
-            {visibleGames.map((g) => (
-              <option key={g.id} value={g.id}>
-                Target: #{g.id} {g.display_name}
-              </option>
-            ))}
-          </select>
-          <input value={mergeReason} onChange={(e) => setMergeReason(e.target.value)} placeholder="Reason" />
-          <button type="submit">Merge</button>
-        </div>
-      </form>
-
-      <form className="panel" onSubmit={handleUnmerge}>
-        <h3>Unmerge Game</h3>
-        <div className="form-grid-3">
-          <select value={unmergeGameId} onChange={(e) => setUnmergeGameId(Number(e.target.value))}>
-            {mergedGames.length === 0 && <option value={0}>No merged games found</option>}
-            {mergedGames.map((g) => (
-              <option key={g.id} value={g.id}>
-                #{g.id} {g.display_name} -{'>'} #{g.canonical_game_id} {g.canonical_game_name || 'Unknown'}
-              </option>
-            ))}
-          </select>
-          <input value={unmergeReason} onChange={(e) => setUnmergeReason(e.target.value)} placeholder="Reason" />
-          <button type="submit" disabled={!unmergeGameId}>Unmerge</button>
-        </div>
-      </form>
-
-      <div className="panel">
-        <h3>Merge Suggestions</h3>
-        {suggestions.length === 0 ? (
-          <div className="empty">No suggestions at the moment.</div>
-        ) : (
-          <div className="table-wrap">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Source</th>
-                  <th>Target</th>
-                  <th>Confidence</th>
-                  <th>Reason</th>
-                  <th>Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {suggestions.map((row) => (
-                  <tr key={`${row.source_game_id}-${row.target_game_id}`}>
-                    <td>#{row.source_game_id} {row.source_name}</td>
-                    <td>#{row.target_game_id} {row.target_name}</td>
-                    <td>{row.confidence}</td>
-                    <td>{row.reason}</td>
-                    <td style={{ display: 'flex', gap: 8 }}>
-                      <button type="button" onClick={() => void acceptSuggestion(row)}>Merge</button>
-                      <button type="button" onClick={() => void dismissSuggestion(row)}>Ignore</button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+      <PageHeader
+        title="Games Admin"
+        subtitle="Rename games, merge duplicate identities, unmerge when needed, and review merge suggestions."
+        actions={
+          <div className="dashboard-toolbar">
+            <label className="inline-check">
+              <input type="checkbox" checked={showHidden} onChange={(e) => setShowHidden(e.target.checked)} />
+              Show merged/hidden records
+            </label>
+            <SearchInput value={search} onChange={setSearch} placeholder="Search games" ariaLabel="Search games" />
+            <button type="button" className="btn" onClick={() => void loadAll()}>
+              Refresh
+            </button>
           </div>
-        )}
-      </div>
+        }
+      />
 
-      <div className="panel">
-        <h3>Game Catalog</h3>
-        <div className="subtle" style={{ marginBottom: 8 }}>
-          Showing {filteredGames.length} game records ({showHidden ? 'including hidden/merged' : 'visible only'}).
+      {error && (
+        <div className="error-banner" role="alert">
+          <span>{error}</span>
         </div>
-        <div className="table-wrap">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>ID</th>
-                <th>Display Name</th>
-                <th>Status</th>
-                <th>Canonical Target</th>
-                <th>Has Data</th>
-                <th>Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredGames.map((g) => (
-                <tr key={g.id}>
-                  <td>#{g.id}</td>
-                  <td>{g.display_name}</td>
-                  <td>{g.is_hidden ? 'hidden/merged' : 'visible'}</td>
-                  <td>{g.canonical_game_id ? `#${g.canonical_game_id} ${g.canonical_game_name || ''}` : '-'}</td>
-                  <td>{g.has_guild_data ? 'yes' : 'no'}</td>
-                  <td>
-                    {g.canonical_game_id ? (
-                      <span className="subtle">Use unmerge</span>
-                    ) : (
-                      <button type="button" onClick={() => void toggleVisibility(g)}>
-                        {g.is_hidden ? 'Unhide' : 'Hide'}
-                      </button>
-                    )}
-                  </td>
-                </tr>
+      )}
+      {message && (
+        <div className="success-box" role="status">
+          {message}
+        </div>
+      )}
+
+      <section className="three-col">
+        <form className="card" onSubmit={handleRename}>
+          <div className="card-head">
+            <div className="card-head-main">
+              <h2 className="card-title">Rename game</h2>
+              <div className="card-desc">Changes the display name shown everywhere.</div>
+            </div>
+          </div>
+          <div className="form-field">
+            <label htmlFor="rename-game">Game</label>
+            <select
+              id="rename-game"
+              value={renameGameId}
+              onChange={(e) => {
+                const id = Number(e.target.value);
+                setRenameGameId(id);
+                const found = games.find((g) => g.id === id);
+                if (found) setRenameTitle(found.display_name);
+              }}
+            >
+              {games.map((g) => (
+                <option key={g.id} value={g.id}>
+                  #{g.id} {g.display_name}
+                  {g.is_hidden ? ' (hidden)' : ''}
+                </option>
               ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+            </select>
+          </div>
+          <div className="form-field" style={{ marginTop: 'var(--space)' }}>
+            <label htmlFor="rename-title">New game title</label>
+            <input id="rename-title" value={renameTitle} onChange={(e) => setRenameTitle(e.target.value)} placeholder="New game title" />
+          </div>
+          <button type="submit" className="btn btn-primary" style={{ marginTop: 'var(--space)' }}>
+            Apply rename
+          </button>
+        </form>
+
+        <form className="card" onSubmit={handleMerge}>
+          <div className="card-head">
+            <div className="card-head-main">
+              <h2 className="card-title">Merge games</h2>
+              <div className="card-desc">
+                Source becomes hidden and points to target as canonical. Historical records are not rewritten.
+              </div>
+            </div>
+          </div>
+          <div className="form-field">
+            <label htmlFor="merge-source">Source</label>
+            <select id="merge-source" value={mergeSourceId} onChange={(e) => setMergeSourceId(Number(e.target.value))}>
+              {visibleGames.map((g) => (
+                <option key={g.id} value={g.id}>
+                  #{g.id} {g.display_name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="form-field" style={{ marginTop: 'var(--space)' }}>
+            <label htmlFor="merge-target">Target</label>
+            <select id="merge-target" value={mergeTargetId} onChange={(e) => setMergeTargetId(Number(e.target.value))}>
+              {visibleGames.map((g) => (
+                <option key={g.id} value={g.id}>
+                  #{g.id} {g.display_name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="form-field" style={{ marginTop: 'var(--space)' }}>
+            <label htmlFor="merge-reason">Reason</label>
+            <input id="merge-reason" value={mergeReason} onChange={(e) => setMergeReason(e.target.value)} placeholder="Reason" />
+          </div>
+          <button type="submit" className="btn btn-primary" style={{ marginTop: 'var(--space)' }}>
+            Merge
+          </button>
+        </form>
+
+        <form className="card" onSubmit={handleUnmerge}>
+          <div className="card-head">
+            <div className="card-head-main">
+              <h2 className="card-title">Unmerge game</h2>
+              <div className="card-desc">Restores a merged game as its own identity.</div>
+            </div>
+          </div>
+          <div className="form-field">
+            <label htmlFor="unmerge-game">Merged game</label>
+            <select id="unmerge-game" value={unmergeGameId} onChange={(e) => setUnmergeGameId(Number(e.target.value))}>
+              {mergedGames.length === 0 && <option value={0}>No merged games found</option>}
+              {mergedGames.map((g) => (
+                <option key={g.id} value={g.id}>
+                  #{g.id} {g.display_name} -&gt; #{g.canonical_game_id} {g.canonical_game_name || 'Unknown'}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="form-field" style={{ marginTop: 'var(--space)' }}>
+            <label htmlFor="unmerge-reason">Reason</label>
+            <input id="unmerge-reason" value={unmergeReason} onChange={(e) => setUnmergeReason(e.target.value)} placeholder="Reason" />
+          </div>
+          <button type="submit" className="btn btn-primary" style={{ marginTop: 'var(--space)' }} disabled={!unmergeGameId}>
+            Unmerge
+          </button>
+        </form>
+      </section>
+
+      <Card title="Merge suggestions" description={`${suggestions.length} suggestions.`}>
+        <DataTable<MergeSuggestionRow>
+          columns={[
+            {
+              key: 'source',
+              header: 'Source',
+              render: (row) => `#${row.source_game_id} ${row.source_name}`,
+            },
+            {
+              key: 'target',
+              header: 'Target',
+              render: (row) => `#${row.target_game_id} ${row.target_name}`,
+            },
+            { key: 'confidence', header: 'Confidence' },
+            { key: 'reason', header: 'Reason' },
+            {
+              key: 'actions',
+              header: 'Action',
+              render: (row) => (
+                <span style={{ display: 'inline-flex', gap: 8 }}>
+                  <button type="button" className="btn btn-sm" onClick={() => void acceptSuggestion(row)}>
+                    Merge
+                  </button>
+                  <button type="button" className="btn btn-sm" onClick={() => void dismissSuggestion(row)}>
+                    Ignore
+                  </button>
+                </span>
+              ),
+            },
+          ]}
+          rows={suggestions}
+          rowKey={(row) => `${row.source_game_id}-${row.target_game_id}`}
+          emptyMessage="No suggestions at the moment."
+          caption="Suggested game merges"
+        />
+      </Card>
+
+      <Card
+        title="Game catalog"
+        description={`Showing ${filteredGames.length} game records (${showHidden ? 'including hidden/merged' : 'visible only'}).`}
+      >
+        <DataTable<AdminGameCatalogRow>
+          columns={[
+            { key: 'id', header: 'ID', render: (row) => `#${row.id}` },
+            { key: 'display_name', header: 'Display Name' },
+            { key: 'status', header: 'Status', render: (row) => (row.is_hidden ? 'hidden/merged' : 'visible') },
+            {
+              key: 'canonical',
+              header: 'Canonical Target',
+              render: (row) => (row.canonical_game_id ? `#${row.canonical_game_id} ${row.canonical_game_name || ''}` : '-'),
+            },
+            { key: 'has_data', header: 'Has Data', render: (row) => (row.has_guild_data ? 'yes' : 'no') },
+            {
+              key: 'actions',
+              header: 'Action',
+              render: (row) =>
+                row.canonical_game_id ? (
+                  <span className="subtle">Use unmerge</span>
+                ) : (
+                  <button type="button" className="btn btn-sm" onClick={() => void toggleVisibility(row)}>
+                    {row.is_hidden ? 'Unhide' : 'Hide'}
+                  </button>
+                ),
+            },
+          ]}
+          rows={filteredGames}
+          rowKey={(row) => row.id}
+          emptyMessage="No game records match your search."
+          caption="All game records"
+        />
+      </Card>
     </div>
   );
 }
