@@ -10,8 +10,18 @@ import {
   requestPasswordReset,
 } from '../api/trackerApi';
 
+type LoginMode = 'account' | 'admin' | 'register' | 'forgot' | 'reset';
+
+const MODE_LABELS: Record<LoginMode, string> = {
+  account: 'User Sign In',
+  admin: 'Admin Sign In',
+  register: 'Register',
+  forgot: 'Forgot Password',
+  reset: 'Reset With Token',
+};
+
 export default function LoginPage({ onAuth }: { onAuth: () => void }) {
-  const [mode, setMode] = useState<'account' | 'admin' | 'register' | 'forgot' | 'reset'>('account');
+  const [mode, setMode] = useState<LoginMode>('account');
   const [username, setUsername] = useState('admin');
   const [password, setPassword] = useState('');
   const [accountUserId, setAccountUserId] = useState<number>(0);
@@ -143,34 +153,54 @@ export default function LoginPage({ onAuth }: { onAuth: () => void }) {
   return (
     <div className="login-shell">
       <div className="login-card">
-        <h1>Discord Playtime Tracker</h1>
-        <p>Private playtime analytics for your Discord guild.</p>
+        <div>
+          <h1 className="login-title">Discord Playtime Tracker</h1>
+          <p className="subtle">Private playtime analytics for your Discord guild.</p>
+        </div>
 
-        <button type="button" className="primary-login-btn" onClick={handleGuestLogin} disabled={isGuestLoading || isAdminLoading}>
+        <button
+          type="button"
+          className="primary-login-btn"
+          onClick={handleGuestLogin}
+          disabled={isGuestLoading || isAdminLoading}
+        >
           {isGuestLoading ? 'Entering Dashboard...' : 'Continue as Guest'}
         </button>
 
-        <div className="filters">
-          <button type="button" className="secondary-login-btn" onClick={() => setMode('account')}>User Sign In</button>
-          <button type="button" className="secondary-login-btn" onClick={() => setMode('admin')}>Admin Sign In</button>
-          <button type="button" className="secondary-login-btn" onClick={() => setMode('register')}>Register</button>
-          <button type="button" className="secondary-login-btn" onClick={() => setMode('forgot')}>Forgot Password</button>
-          <button type="button" className="secondary-login-btn" onClick={() => setMode('reset')}>Reset With Token</button>
+        <div className="login-tabs" role="tablist" aria-label="Sign-in options">
+          {(Object.keys(MODE_LABELS) as LoginMode[]).map((option) => (
+            <button
+              key={option}
+              type="button"
+              role="tab"
+              aria-selected={mode === option}
+              className={mode === option ? 'is-active' : undefined}
+              onClick={() => setMode(option)}
+            >
+              {MODE_LABELS[option]}
+            </button>
+          ))}
         </div>
 
         {mode === 'account' && (
           <form className="admin-login-form" onSubmit={handleAccountSubmit}>
-            <label>Discord User</label>
-            <select value={accountUserId} onChange={(e) => setAccountUserId(Number(e.target.value))}>
+            <label htmlFor="login-account-user">Discord User</label>
+            <select id="login-account-user" value={accountUserId} onChange={(e) => setAccountUserId(Number(e.target.value))}>
               {accountRows.map((row) => (
                 <option key={row.user_id} value={row.user_id}>
                   {row.display_name}
                 </option>
               ))}
             </select>
-            <label>Password</label>
-            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
-            <button type="submit" disabled={isAccountLoading || isGuestLoading}>
+            <label htmlFor="login-account-password">Password</label>
+            <input
+              id="login-account-password"
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              autoComplete="current-password"
+            />
+            <button type="submit" className="secondary-login-btn" disabled={isAccountLoading || isGuestLoading}>
               {isAccountLoading ? 'Signing In...' : 'Sign in'}
             </button>
           </form>
@@ -178,11 +208,17 @@ export default function LoginPage({ onAuth }: { onAuth: () => void }) {
 
         {mode === 'admin' && (
           <form className="admin-login-form" onSubmit={handleAdminSubmit}>
-            <label>Username</label>
-            <input value={username} onChange={(e) => setUsername(e.target.value)} />
-            <label>Password</label>
-            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
-            <button type="submit" disabled={isAdminLoading || isGuestLoading}>
+            <label htmlFor="login-admin-username">Username</label>
+            <input id="login-admin-username" value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" />
+            <label htmlFor="login-admin-password">Password</label>
+            <input
+              id="login-admin-password"
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              autoComplete="current-password"
+            />
+            <button type="submit" className="secondary-login-btn" disabled={isAdminLoading || isGuestLoading}>
               {isAdminLoading ? 'Signing In...' : 'Sign in as Admin'}
             </button>
           </form>
@@ -190,46 +226,88 @@ export default function LoginPage({ onAuth }: { onAuth: () => void }) {
 
         {mode === 'register' && (
           <form className="admin-login-form" onSubmit={handleRegister}>
-            <label>Discord User</label>
-            <select value={registrationUserId} onChange={(e) => setRegistrationUserId(Number(e.target.value))}>
+            <label htmlFor="login-register-user">Discord User</label>
+            <select id="login-register-user" value={registrationUserId} onChange={(e) => setRegistrationUserId(Number(e.target.value))}>
               {registrationRows.map((row) => (
-                <option key={row.id} value={row.id}>{row.display_name}</option>
+                <option key={row.id} value={row.id}>
+                  {row.display_name}
+                </option>
               ))}
             </select>
-            <label>Password</label>
-            <input type="password" value={registrationPassword} onChange={(e) => setRegistrationPassword(e.target.value)} />
-            <label>Confirm Password</label>
-            <input type="password" value={registrationConfirm} onChange={(e) => setRegistrationConfirm(e.target.value)} />
-            <button type="submit" disabled={!registrationUserId}>Submit Registration</button>
+            <label htmlFor="login-register-password">Password</label>
+            <input
+              id="login-register-password"
+              type="password"
+              value={registrationPassword}
+              onChange={(e) => setRegistrationPassword(e.target.value)}
+              autoComplete="new-password"
+            />
+            <label htmlFor="login-register-confirm">Confirm Password</label>
+            <input
+              id="login-register-confirm"
+              type="password"
+              value={registrationConfirm}
+              onChange={(e) => setRegistrationConfirm(e.target.value)}
+              autoComplete="new-password"
+            />
+            <button type="submit" className="secondary-login-btn" disabled={!registrationUserId}>
+              Submit Registration
+            </button>
           </form>
         )}
 
         {mode === 'forgot' && (
           <form className="admin-login-form" onSubmit={handleForgot}>
-            <label>Account</label>
-            <select value={resetUserId} onChange={(e) => setResetUserId(Number(e.target.value))}>
+            <label htmlFor="login-forgot-user">Account</label>
+            <select id="login-forgot-user" value={resetUserId} onChange={(e) => setResetUserId(Number(e.target.value))}>
               {accountRows.map((row) => (
-                <option key={row.user_id} value={row.user_id}>{row.display_name}</option>
+                <option key={row.user_id} value={row.user_id}>
+                  {row.display_name}
+                </option>
               ))}
             </select>
-            <button type="submit" disabled={!resetUserId}>Request Password Reset</button>
+            <button type="submit" className="secondary-login-btn" disabled={!resetUserId}>
+              Request Password Reset
+            </button>
           </form>
         )}
 
         {mode === 'reset' && (
           <form className="admin-login-form" onSubmit={handleResetComplete}>
-            <label>Reset Token</label>
-            <input value={resetToken} onChange={(e) => setResetToken(e.target.value)} />
-            <label>New Password</label>
-            <input type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
-            <label>Confirm New Password</label>
-            <input type="password" value={newPasswordConfirm} onChange={(e) => setNewPasswordConfirm(e.target.value)} />
-            <button type="submit">Complete Reset</button>
+            <label htmlFor="login-reset-token">Reset Token</label>
+            <input id="login-reset-token" value={resetToken} onChange={(e) => setResetToken(e.target.value)} />
+            <label htmlFor="login-reset-password">New Password</label>
+            <input
+              id="login-reset-password"
+              type="password"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              autoComplete="new-password"
+            />
+            <label htmlFor="login-reset-confirm">Confirm New Password</label>
+            <input
+              id="login-reset-confirm"
+              type="password"
+              value={newPasswordConfirm}
+              onChange={(e) => setNewPasswordConfirm(e.target.value)}
+              autoComplete="new-password"
+            />
+            <button type="submit" className="secondary-login-btn">
+              Complete Reset
+            </button>
           </form>
         )}
 
-        {error && <div className="error-box">{error}</div>}
-        {message && <div className="success-box">{message}</div>}
+        {error && (
+          <div className="error-box" role="alert">
+            {error}
+          </div>
+        )}
+        {message && (
+          <div className="success-box" role="status">
+            {message}
+          </div>
+        )}
       </div>
     </div>
   );
