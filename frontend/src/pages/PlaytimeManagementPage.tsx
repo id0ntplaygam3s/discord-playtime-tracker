@@ -16,6 +16,7 @@ import {
 } from '../api/adminApi';
 import Card from '../components/ui/Card';
 import DataTable from '../components/ui/DataTable';
+import InfoTip from '../components/ui/InfoTip';
 import PageHeader from '../components/ui/PageHeader';
 import { formatDuration, formatSignedDuration } from '../utils/time';
 
@@ -390,6 +391,11 @@ export default function PlaytimeManagementPage() {
           <label className="inline-check">
             <input type="checkbox" checked={useCustomGame} onChange={(e) => setUseCustomGame(e.target.checked)} />
             Override with custom game title
+            <InfoTip
+              edge
+              label="About custom game titles"
+              text="Type a title that is not in the game list yet — saving creates the new game record with this entry. Useful for games Discord has never tracked."
+            />
           </label>
         </div>
 
@@ -444,7 +450,13 @@ export default function PlaytimeManagementPage() {
               />
             </div>
             <div className="form-field">
-              <label htmlFor="manual-source">Source</label>
+              <label htmlFor="manual-source">
+                Source
+                <InfoTip
+                  label="About entry sources"
+                  text="How the time was recorded. Historical: known past time Discord never saw. Imported: brought in by CSV or Steam import. Correction: fixes an earlier total."
+                />
+              </label>
               <select id="manual-source" value={source} onChange={(e) => setSource(e.target.value as any)}>
                 <option value="historical">Historical</option>
                 <option value="imported">Imported</option>

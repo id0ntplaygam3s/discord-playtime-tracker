@@ -6,6 +6,7 @@ import { SearchInput, useSearch } from '../components/SearchInput';
 import Card from '../components/ui/Card';
 import DataTable from '../components/ui/DataTable';
 import DateRange from '../components/ui/DateRange';
+import InfoTip from '../components/ui/InfoTip';
 import PageHeader from '../components/ui/PageHeader';
 import ViewToggle from '../components/ui/ViewToggle';
 import { ErrorState, LoadingState } from '../components/ui/StateViews';
@@ -207,6 +208,11 @@ export default function GamesPage() {
                 onChange={(e) => setShowValues(e.target.checked)}
               />
               Values
+              <InfoTip
+                edge
+                label="About the Values toggle"
+                text="Print the numeric total next to each bar in the player breakdown. Handy for exact numbers; turn off for a cleaner visual comparison."
+              />
             </label>
           }
         >

@@ -4,6 +4,7 @@ import TopGamesChart from '../charts/TopGamesChart';
 import TopUsersChart from '../charts/TopUsersChart';
 import { getGameUsers, getTopGames } from '../api/trackerApi';
 import Card from '../components/ui/Card';
+import InfoTip from '../components/ui/InfoTip';
 import PageHeader from '../components/ui/PageHeader';
 import StatCard from '../components/StatCard';
 import ViewToggle from '../components/ui/ViewToggle';
@@ -168,6 +169,11 @@ export default function GamesGraphPage() {
         <label className="inline-check">
           <input type="checkbox" checked={splitByPlayer} onChange={(e) => setSplitByPlayer(e.target.checked)} />
           Split by player
+          <InfoTip
+            edge
+            label="About splitting by player"
+            text="Stacks each game's bar by the top 6 players across the top 10 games, so you can see who drives each game's total. The Legend only applies in this mode."
+          />
         </label>
         <label className="inline-check">
           <input
@@ -177,6 +183,10 @@ export default function GamesGraphPage() {
             disabled={!splitByPlayer}
           />
           Legend
+          <InfoTip
+            label="About the legend"
+            text="Shows the player colour key. Enabled only while Split by player is on — plain bars are one colour per game."
+          />
         </label>
         <label className="inline-check">
           <input type="checkbox" checked={showValues} onChange={(e) => setShowValues(e.target.checked)} />
@@ -201,7 +211,20 @@ export default function GamesGraphPage() {
         <>
           <section className="stat-grid" aria-label="Chart summary">
             <StatCard label="Games compared" value={String(rows.length)} />
-            <StatCard label="Total playtime" value={formatDuration(totalSeconds)} sub="Combined, in view" />
+            <StatCard
+              label={
+                <>
+                  Total playtime{' '}
+                  <InfoTip
+                    edge
+                    label="About this total"
+                    text="Sum of only the games shown in the chart (the Rows limit) — not every game ever tracked. Raise Rows or pick All for a wider total."
+                  />
+                </>
+              }
+              value={formatDuration(totalSeconds)}
+              sub="Combined, in view"
+            />
             <StatCard label="Top game" value={topGame ? topGame.name : '—'} sub={topGame ? formatDuration(topGame.total_seconds) : undefined} />
           </section>
 

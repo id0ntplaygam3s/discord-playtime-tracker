@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { getRuntimeSettings, updateRuntimeSettings } from '../api/adminApi';
 import Card from '../components/ui/Card';
+import InfoTip from '../components/ui/InfoTip';
 import PageHeader from '../components/ui/PageHeader';
 import { ErrorState } from '../components/ui/StateViews';
 
@@ -25,6 +26,37 @@ function humanize(key: string): string {
     .replace(/_/g, ' ')
     .replace(/\b\w/g, (c) => c.toUpperCase());
 }
+
+/**
+ * Explanatory copy for the non-obvious runtime settings. Keys whose
+ * humanized name already says it all (application name, minimum password
+ * length) stay untipped. "Informational only" marks settings the backend
+ * stores but no code path reads yet.
+ */
+const settingHelp: Record<string, string> = {
+  guest_access_enabled:
+    'Lets people browse the dashboard without an account. Turn off to send everyone to the sign-in page.',
+  registration_enabled:
+    'Shows a sign-up link on the login page so new members can create their own account.',
+  registration_requires_approval:
+    'New sign-ups wait for an admin to approve them on the Registrations page. Turn off to let them in straight away.',
+  default_registration_role:
+    'Role granted to new accounts when they register. It must be a role that exists in the RBAC list.',
+  auth_max_failed_login_attempts:
+    'How many wrong passwords in a row before an account locks itself out of signing in.',
+  auth_lock_minutes:
+    'How long a locked account stays locked before logins are attempted again.',
+  dashboard_default_range:
+    'Saved default date range for the dashboard. Informational only for now — the dashboard opens on 7 days unless the URL sets a range.',
+  dashboard_selected_game_default_range:
+    'Saved default range for the game-detail view. Informational only for now — selecting a game keeps the current range.',
+  users_can_create_own_manual:
+    'Whether members may add their own manual playtime entries without admin rights.',
+  users_can_edit_own_manual:
+    'Whether members may edit their own manual entries. Informational only for now — owners can always edit.',
+  users_can_delete_own_manual:
+    'Whether members may remove their own manual entries. Turn off to keep playtime history admin-managed.',
+};
 
 export default function SettingsPage() {
   const [settings, setSettings] = useState<Record<string, any>>({});
@@ -108,7 +140,15 @@ export default function SettingsPage() {
             const isNumber = typeof value === 'number';
             return (
               <div key={key} className="form-field">
-                <label htmlFor={`setting-${key}`}>{humanize(key)}</label>
+                <label htmlFor={`setting-${key}`}>
+                  {humanize(key)}
+                  {settingHelp[key] && (
+                    <InfoTip
+                      text={settingHelp[key]}
+                      label={`About ${humanize(key).toLowerCase()}`}
+                    />
+                  )}
+                </label>
                 {isBoolean ? (
                   <input
                     id={`setting-${key}`}

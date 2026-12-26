@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Explanatory tooltips: a small "i" affordance beside non-obvious controls on
+  every page (settings keys, import modes, admin decisions, graph toggles,
+  dashboard display options) explains what a control does or why to change
+  it. Bubbles are portal-rendered, so scrolling tables and panels never clip
+  them, and open menus or dialogs keep priority over tooltips behind them.
+
 ## [1.3.0] - 2026-12-26
 
 ### Added

@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import client from '../api/client';
 import Card from '../components/ui/Card';
 import DataTable from '../components/ui/DataTable';
+import InfoTip from '../components/ui/InfoTip';
 import PageHeader from '../components/ui/PageHeader';
 import StatCard from '../components/StatCard';
 import { ErrorState } from '../components/ui/StateViews';
@@ -91,7 +92,19 @@ export default function UserProfilePage() {
       </div>
 
       <section className="stat-grid" aria-label="Player summary">
-        <StatCard label="Combined" value={formatDuration(profile.total_seconds)} sub="All sources" />
+        <StatCard
+          label={
+            <>
+              Combined{' '}
+              <InfoTip
+                label="About playtime sources"
+                text="Combined = Automatic (bot-tracked sessions) + Historical (imported playtime) + Adjustments (manual corrections, which may be negative). Everything below breaks that total down by source."
+              />
+            </>
+          }
+          value={formatDuration(profile.total_seconds)}
+          sub="All sources"
+        />
         <StatCard label="Automatic" value={formatDuration(profile.automatic_seconds)} sub="Tracked sessions" />
         <StatCard label="Historical" value={formatDuration(profile.historical_seconds)} sub="Imported playtime" />
         <StatCard

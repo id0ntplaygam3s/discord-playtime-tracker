@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import TopUsersChart from '../charts/TopUsersChart';
 import { getTopUsers } from '../api/trackerApi';
 import Card from '../components/ui/Card';
+import InfoTip from '../components/ui/InfoTip';
 import PageHeader from '../components/ui/PageHeader';
 import StatCard from '../components/StatCard';
 import ViewToggle from '../components/ui/ViewToggle';
@@ -66,7 +67,20 @@ export default function UsersGraphPage() {
         <>
           <section className="stat-grid" aria-label="Chart summary">
             <StatCard label="Users compared" value={String(rows.length)} sub="Top 30 players" />
-            <StatCard label="Total playtime" value={formatDuration(totalSeconds)} sub="Combined, in view" />
+            <StatCard
+              label={
+                <>
+                  Total playtime{' '}
+                  <InfoTip
+                    edge
+                    label="About this total"
+                    text="Sum of only the players shown in the chart (top 30) — not the whole guild. Switch to the Players list for guild-wide totals."
+                  />
+                </>
+              }
+              value={formatDuration(totalSeconds)}
+              sub="Combined, in view"
+            />
             <StatCard
               label="Most active"
               value={topUser ? topUser.name : '—'}
