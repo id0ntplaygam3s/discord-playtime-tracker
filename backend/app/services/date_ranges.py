@@ -49,7 +49,12 @@ def resolve_range(
         "365d": 365,
     }
     if key in day_map:
-        from_local = now_local - timedelta(days=day_map[key])
-        return ResolvedRange(from_dt=from_local.astimezone(UTC), to_dt=now_utc, key=key)
+        # Calendar-aligned: an N-day window starts at local midnight of
+        # (today - (N-1) days), so a "7d" range on the 26th covers the 20th
+        # through the 26th inclusive, matching the frontend captions.
+        start_local = datetime.combine(
+            now_local.date() - timedelta(days=day_map[key] - 1), time.min, tzinfo=tz
+        )
+        return ResolvedRange(from_dt=start_local.astimezone(UTC), to_dt=now_utc, key=key)
 
     raise ValueError(f"Unsupported range key: {range_key}")
