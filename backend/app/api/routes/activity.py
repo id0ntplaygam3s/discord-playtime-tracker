@@ -1,3 +1,5 @@
+from datetime import UTC, datetime
+
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import desc
 from sqlalchemy.orm import Session
@@ -12,6 +14,17 @@ from app.schemas.activity import ActiveSessionItem, RecentActivityItem
 router = APIRouter(prefix="/activity", tags=["activity"])
 
 
+def _session_seconds(started_at: datetime, ended_at: datetime | None, now: datetime) -> int:
+    # SQLite hands back naive datetimes while Postgres returns aware ones;
+    # treat naive values as UTC so both dialects measure the same span.
+    start = started_at.astimezone(UTC) if started_at.tzinfo else started_at.replace(tzinfo=UTC)
+    if ended_at is None:
+        end = now
+    else:
+        end = ended_at.astimezone(UTC) if ended_at.tzinfo else ended_at.replace(tzinfo=UTC)
+    return max(0, int((end - start).total_seconds()))
+
+
 @router.get("/active", response_model=list[ActiveSessionItem])
 def active_sessions(
     guild_id: int = Query(default=0),
@@ -19,6 +32,7 @@ def active_sessions(
     db: Session = Depends(get_db),
 ):
     guild_id = resolve_guild_id(db, guild_id)
+    now = datetime.now(UTC)
     rows = (
         db.query(ActivitySession, User, Game)
         .join(User, User.id == ActivitySession.user_id)
@@ -36,6 +50,7 @@ def active_sessions(
             game_id=g.id,
             game_name=g.display_name,
             started_at=s.started_at,
+            elapsed_seconds=_session_seconds(s.started_at, None, now),
         )
         for s, u, g in rows
     ]
@@ -62,10 +77,27 @@ def recent_activity(
         .all()
     )
 
+    now = datetime.now(UTC)
     result: list[RecentActivityItem] = []
     for session, user, game in rows:
         if session.ended_at is None:
-            result.append(RecentActivityItem(event="started", user_name=user.display_name, game_name=game.display_name, happened_at=session.started_at))
+            result.append(
+                RecentActivityItem(
+                    event="started",
+                    user_name=user.display_name,
+                    game_name=game.display_name,
+                    happened_at=session.started_at,
+                    duration_seconds=_session_seconds(session.started_at, None, now),
+                )
+            )
         else:
-            result.append(RecentActivityItem(event="stopped", user_name=user.display_name, game_name=game.display_name, happened_at=session.ended_at))
+            result.append(
+                RecentActivityItem(
+                    event="stopped",
+                    user_name=user.display_name,
+                    game_name=game.display_name,
+                    happened_at=session.ended_at,
+                    duration_seconds=_session_seconds(session.started_at, session.ended_at, now),
+                )
+            )
     return result

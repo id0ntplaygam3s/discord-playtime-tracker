@@ -360,6 +360,59 @@ def test_active_sessions_allows_guild_id_zero_fallback(client, db_session):
     assert any(row['user_id'] == user.id for row in resp.json())
 
 
+def test_activity_rows_carry_session_durations(client, db_session):
+    from app.models import ActivitySession, Game, User
+
+    headers = _auth_header(client)
+    user = User(guild_id=1, discord_user_id=919191, username='durations', display_name='Duration User')
+    game = Game(normalized_name='duration-game', display_name='Duration Game')
+    db_session.add_all([user, game])
+    db_session.commit()
+    db_session.refresh(user)
+    db_session.refresh(game)
+
+    now = datetime.now(UTC)
+    ended_start = now - timedelta(minutes=150)
+    ended_end = ended_start + timedelta(minutes=90)
+    live_start = now - timedelta(minutes=45)
+    db_session.add_all(
+        [
+            ActivitySession(
+                guild_id=1,
+                user_id=user.id,
+                game_id=game.id,
+                started_at=ended_start,
+                ended_at=ended_end,
+            ),
+            ActivitySession(
+                guild_id=1,
+                user_id=user.id,
+                game_id=game.id,
+                started_at=live_start,
+                ended_at=None,
+            ),
+        ]
+    )
+    db_session.commit()
+
+    active = client.get('/api/activity/active', params={'guild_id': 1}, headers=headers)
+    assert active.status_code == 200
+    live_rows = [row for row in active.json() if row['user_id'] == user.id]
+    assert len(live_rows) == 1
+    # Started 45 minutes ago; allow a couple of minutes of test-run drift.
+    assert 45 * 60 <= live_rows[0]['elapsed_seconds'] <= 45 * 60 + 120
+
+    recent = client.get('/api/activity/recent', params={'guild_id': 1}, headers=headers)
+    assert recent.status_code == 200
+    rows = [row for row in recent.json() if row['user_name'] == 'Duration User']
+    stopped = [row for row in rows if row['event'] == 'stopped']
+    started = [row for row in rows if row['event'] == 'started']
+    assert len(stopped) == 1
+    assert stopped[0]['duration_seconds'] == 90 * 60
+    assert len(started) == 1
+    assert 45 * 60 <= started[0]['duration_seconds'] <= 45 * 60 + 120
+
+
 def test_recent_entries_include_adjustments(client, db_session):
     from app.models import Game, User
 
