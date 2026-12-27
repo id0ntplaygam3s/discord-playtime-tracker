@@ -263,7 +263,7 @@ export default function PlaytimeManagementPage() {
         hours: zeroIfEmpty(hours),
         minutes: zeroIfEmpty(minutes),
         source,
-        note,
+        note: note.trim() || undefined,
       };
       const result = canManageAll ? await addManualPlaytime(payload) : await addOwnManualPlaytime(payload);
       if (result?.game_id) {
@@ -309,7 +309,7 @@ export default function PlaytimeManagementPage() {
         hours: zeroIfEmpty(adjHours),
         minutes: zeroIfEmpty(adjMinutes),
         sign: Number(adjSign),
-        reason: adjReason,
+        reason: adjReason.trim(),
       };
       const result = canManageAll ? await addAdjustment(payload) : await addOwnAdjustment(payload);
       if (result?.game_id) {
@@ -358,7 +358,7 @@ export default function PlaytimeManagementPage() {
         use_custom_game_title: useCustomGame,
         custom_game_title: useCustomGame ? customTitle : undefined,
         desired_total_seconds: desiredTotalSeconds,
-        reason: targetReason,
+        reason: targetReason.trim(),
       };
       const result = canManageAll ? await setTotal(payload) : await setOwnTotal(payload);
       if (result?.game_id) {

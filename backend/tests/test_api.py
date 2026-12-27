@@ -465,6 +465,100 @@ def test_recent_entries_include_adjustments(client, db_session):
     assert any(row['source'] == 'adjustment' for row in rows)
 
 
+def test_adjustment_rejects_out_of_range_durations(client, db_session):
+    from app.models import Game, User
+
+    headers = _auth_header(client)
+    user = User(guild_id=1, discord_user_id=4747, username='adjrange', display_name='Adj Range User')
+    game = Game(normalized_name='adjrange-game', display_name='Adj Range Game')
+    db_session.add_all([user, game])
+    db_session.commit()
+    db_session.refresh(user)
+    db_session.refresh(game)
+
+    base = {'guild_id': 1, 'user_id': user.id, 'game_id': game.id, 'sign': 1, 'reason': 'range probe'}
+    too_many_minutes = client.post(
+        '/api/management/adjustments', json={**base, 'hours': 1, 'minutes': 90}, headers=headers
+    )
+    assert too_many_minutes.status_code == 422
+    negative_hours = client.post(
+        '/api/management/adjustments', json={**base, 'hours': -1, 'minutes': 0}, headers=headers
+    )
+    assert negative_hours.status_code == 422
+    valid = client.post('/api/management/adjustments', json={**base, 'hours': 1, 'minutes': 59}, headers=headers)
+    assert valid.status_code == 200
+
+
+def test_set_total_accepts_zero(client, db_session):
+    from app.models import Game, User
+
+    headers = _auth_header(client)
+    user = User(guild_id=1, discord_user_id=4848, username='zerototal', display_name='Zero Total User')
+    game = Game(normalized_name='zerototal-game', display_name='Zero Total Game')
+    db_session.add_all([user, game])
+    db_session.commit()
+    db_session.refresh(user)
+    db_session.refresh(game)
+
+    added = client.post(
+        '/api/management/manual-playtime',
+        json={'guild_id': 1, 'user_id': user.id, 'game_id': game.id, 'hours': 1, 'minutes': 0, 'source': 'historical'},
+        headers=headers,
+    )
+    assert added.status_code == 200
+
+    # The dashboard form treats a zero total as a meaningful correction
+    # (back to nothing), so the schema must not reject it.
+    zeroed = client.post(
+        '/api/management/set-total',
+        json={
+            'guild_id': 1,
+            'user_id': user.id,
+            'game_id': game.id,
+            'desired_total_seconds': 0,
+            'reason': 'correction back to zero',
+        },
+        headers=headers,
+    )
+    assert zeroed.status_code == 200
+    assert zeroed.json()['delta_seconds'] == -3600
+
+
+def test_rename_rejects_blank_and_oversized_titles(client, db_session):
+    from app.models import Game, User
+
+    headers = _auth_header(client)
+    user = User(guild_id=1, discord_user_id=4949, username='rename', display_name='Rename User')
+    game = Game(normalized_name='rename-game', display_name='Rename Game')
+    db_session.add_all([user, game])
+    db_session.commit()
+    db_session.refresh(user)
+    db_session.refresh(game)
+
+    # Renaming requires guild data on the game; a manual entry provides it.
+    added = client.post(
+        '/api/management/manual-playtime',
+        json={'guild_id': 1, 'user_id': user.id, 'game_id': game.id, 'hours': 1, 'minutes': 0, 'source': 'historical'},
+        headers=headers,
+    )
+    assert added.status_code == 200
+
+    blank = client.post(f'/api/games/{game.id}/rename', json={'guild_id': 1, 'display_name': '   '}, headers=headers)
+    assert blank.status_code == 400
+    oversized = client.post(
+        f'/api/games/{game.id}/rename', json={'guild_id': 1, 'display_name': 'x' * 256}, headers=headers
+    )
+    assert oversized.status_code == 400
+
+    ok = client.post(
+        f'/api/games/{game.id}/rename', json={'guild_id': 1, 'display_name': '  Renamed Game  '}, headers=headers
+    )
+    assert ok.status_code == 200
+    db_session.expire_all()
+    renamed = db_session.query(Game).filter(Game.id == game.id).first()
+    assert renamed.display_name == 'Renamed Game'
+
+
 def test_custom_title_override_creates_distinct_game(client, db_session):
     from app.models import Game, User
 

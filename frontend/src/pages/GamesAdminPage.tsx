@@ -109,6 +109,12 @@ export default function GamesAdminPage() {
       setError('Choose a game and provide a new title');
       return;
     }
+    // Mirrors the String(255) display_name column; the backend rejects
+    // oversized titles too, but fail locally first.
+    if (renameTitle.trim().length > 255) {
+      setError('New title must be 255 characters or fewer');
+      return;
+    }
     try {
       await renameGame(guildId, renameGameId, renameTitle.trim());
       setMessage('Game renamed');

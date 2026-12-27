@@ -99,12 +99,17 @@ export default function ImportsPage() {
   const handleSteamPreview = async () => {
     setMessage(null);
     setError(null);
+    const profile = steamProfile.trim();
+    if (!selectedUserId || !profile) {
+      setError('Select a user and enter a Steam profile first');
+      return;
+    }
     setBusyAction('steam');
     try {
       const data = await steamPreview({
         guild_id: guildId,
         user_id: selectedUserId,
-        steam_profile: steamProfile,
+        steam_profile: profile,
       });
       setSteamPreviewData(data);
     } catch (err: any) {
@@ -117,12 +122,24 @@ export default function ImportsPage() {
   const handleSteamImport = async () => {
     setMessage(null);
     setError(null);
+    const profile = steamProfile.trim();
+    // Re-check at import time: the preview may be stale (profile edited
+    // after previewing) and button clicks bypass native min/max input
+    // validation.
+    if (!selectedUserId || !profile) {
+      setError('Select a user and enter a Steam profile first');
+      return;
+    }
+    if (!Number.isInteger(steamMaxGames) || steamMaxGames < 1 || steamMaxGames > 500) {
+      setError('Max games must be a whole number between 1 and 500');
+      return;
+    }
     setBusyAction('steam');
     try {
       const result = await steamImport({
         guild_id: guildId,
         user_id: selectedUserId,
-        steam_profile: steamProfile,
+        steam_profile: profile,
         replace_previous: replacePreviousSteam,
         max_games: steamMaxGames,
       });
@@ -300,8 +317,8 @@ export default function ImportsPage() {
               type="number"
               min={1}
               max={500}
-              value={steamMaxGames}
-              onChange={(e) => setSteamMaxGames(Number(e.target.value) || 200)}
+              value={Number.isNaN(steamMaxGames) ? '' : steamMaxGames}
+              onChange={(e) => setSteamMaxGames(e.target.valueAsNumber)}
               placeholder="Max games"
             />
           </div>
