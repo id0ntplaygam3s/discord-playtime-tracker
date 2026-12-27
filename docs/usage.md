@@ -49,6 +49,8 @@ exact view:
   Player entries show Discord avatars where the player has one.
 - The footer shows the running release version (`VersionChip`, served by
   `/api/health`), updated automatically with every release.
+- On narrow screens the page navigation is a single scrolling row of tabs
+  instead of a wrapping grid; the active tab is scrolled into view.
 
 Range captions and chart captions are derived from the actual bucket data, so
 a partially elapsed range is labelled correctly (e.g. a 7d window that has
@@ -182,8 +184,10 @@ Two trigger styles open the same portal-rendered bubble:
   label: toolbars, checkboxes and settings keys.
 
 Coverage spans every page: settings keys, import modes, admin decisions,
-graph toggles, dashboard display options, and the meaning of the playtime
-sources (automatic, historical, adjustments). Controls that explain
+graph toggles, dashboard display options, the meaning of the playtime
+sources (automatic, historical, adjustments), the permission codes on the
+Permissions screen, and the recorded session length behind the activity
+screen's relative times. Controls that explain
 themselves stay untipped. Bubbles are portal-rendered, so a scrolling table
 or panel never clips them, and an open menu or dialog keeps painting over a
 tooltip behind it.
