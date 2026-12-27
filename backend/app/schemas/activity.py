@@ -13,6 +13,8 @@ class ActiveSessionItem(BaseModel):
     game_id: int
     game_name: str
     started_at: datetime
+    # Time recorded so far for the still-running session.
+    elapsed_seconds: int
 
 
 class RecentActivityItem(BaseModel):
@@ -20,3 +22,7 @@ class RecentActivityItem(BaseModel):
     user_name: str
     game_name: str | None
     happened_at: datetime
+    # Length of the session this event belongs to: the full session for a
+    # 'stopped' event, the time recorded so far for a still-running 'started'
+    # event.
+    duration_seconds: int

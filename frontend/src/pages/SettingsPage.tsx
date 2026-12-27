@@ -27,6 +27,17 @@ function humanize(key: string): string {
     .replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
+// Guard rails for the settings form. The backend stores whatever type the
+// default has, so these keep nonsense (empties, fractions, zero counters that
+// the backend would silently swap back to its defaults) out of the database.
+const ROLE_CHOICES = ['guest', 'user', 'admin'];
+const TEXT_CAPS: Record<string, number> = {
+  application_name: 128,
+  default_registration_role: 32,
+  dashboard_default_range: 32,
+  dashboard_selected_game_default_range: 32,
+};
+
 /**
  * Explanatory copy for the non-obvious runtime settings. Keys whose
  * humanized name already says it all (application name, minimum password
@@ -82,8 +93,38 @@ export default function SettingsPage() {
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
+    setError(null);
+    setMessage(null);
+    const cleaned: Record<string, any> = { ...settings };
+    for (const key of editableKeys) {
+      const value = settings[key];
+      if (typeof value === 'number') {
+        // Zero would be silently replaced by the backend default, so treat
+        // it (and fractions/empties) as invalid instead of storing a lie.
+        if (!Number.isInteger(value) || value < 1) {
+          setError(`${humanize(key)} must be a whole number of 1 or more`);
+          return;
+        }
+      } else if (typeof value === 'string') {
+        const trimmed = value.trim();
+        if (!trimmed) {
+          setError(`${humanize(key)} cannot be empty`);
+          return;
+        }
+        const cap = TEXT_CAPS[key];
+        if (cap && trimmed.length > cap) {
+          setError(`${humanize(key)} must be ${cap} characters or fewer`);
+          return;
+        }
+        cleaned[key] = trimmed;
+      }
+    }
+    if (!ROLE_CHOICES.includes(cleaned.default_registration_role)) {
+      setError(`Default registration role must be one of: ${ROLE_CHOICES.join(', ')}`);
+      return;
+    }
     try {
-      await updateRuntimeSettings(settings);
+      await updateRuntimeSettings(cleaned);
       setMessage('Settings updated.');
       await load();
     } catch (err: any) {
@@ -167,8 +208,9 @@ export default function SettingsPage() {
                   <input
                     id={`setting-${key}`}
                     type="number"
-                    value={Number(value || 0)}
-                    onChange={(e) => setSettings((prev) => ({ ...prev, [key]: Number(e.target.value) }))}
+                    min={1}
+                    value={Number.isNaN(value) ? '' : value}
+                    onChange={(e) => setSettings((prev) => ({ ...prev, [key]: e.target.valueAsNumber }))}
                   />
                 ) : (
                   <input

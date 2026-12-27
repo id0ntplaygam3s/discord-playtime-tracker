@@ -25,8 +25,8 @@ class AdjustmentCreate(BaseModel):
     game_id: int | None = None
     use_custom_game_title: bool = False
     custom_game_title: str | None = None
-    hours: int = 0
-    minutes: int = 0
+    hours: int = Field(ge=0, default=0)
+    minutes: int = Field(ge=0, le=59, default=0)
     sign: int = Field(default=1)
     reason: str
 
@@ -37,7 +37,8 @@ class SetAbsoluteTotalRequest(BaseModel):
     game_id: int | None = None
     use_custom_game_title: bool = False
     custom_game_title: str | None = None
-    desired_total_seconds: int = Field(gt=0)
+    # Zero is a valid target: it corrects a game's total back to nothing.
+    desired_total_seconds: int = Field(ge=0)
     reason: str
 
 

@@ -34,6 +34,27 @@ function normalizeRows(payload: any): OptionRow[] {
   return [];
 }
 
+// Mirrors the backend schema for manual/adjustment payloads: whole,
+// non-negative hours and 0-59 whole minutes. An empty field (NaN) counts as
+// zero; callers reject a fully empty duration with a friendlier message.
+function durationRangeError(hours: number, minutes: number, what: string): string | null {
+  if (!Number.isNaN(hours) && (!Number.isInteger(hours) || hours < 0)) {
+    return `${what}: hours must be a whole number of 0 or more`;
+  }
+  if (!Number.isNaN(minutes) && (!Number.isInteger(minutes) || minutes < 0 || minutes > 59)) {
+    return `${what}: minutes must be a whole number from 0 to 59`;
+  }
+  return null;
+}
+
+function zeroIfEmpty(value: number): number {
+  return Number.isNaN(value) ? 0 : value;
+}
+
+const HOURS_TIP = 'Whole hours, 0 or more. Fractions are not accepted - put leftovers in minutes.';
+const MINUTES_TIP = 'Minutes on top of the hours, from 0 to 59.';
+const SIGN_TIP = 'Direction of the adjustment: + adds time, - subtracts it.';
+
 type ManualEntry = {
   row_key?: string;
   entry_kind?: 'manual' | 'adjustment';
@@ -65,20 +86,23 @@ export default function PlaytimeManagementPage() {
 
   const [userId, setUserId] = useState<number>(0);
   const [gameId, setGameId] = useState<number>(0);
-  const [hours, setHours] = useState<number>(0);
-  const [minutes, setMinutes] = useState<number>(0);
+  // NaN means "empty": a controlled number input cannot hold '', and coercing
+  // '' back to 0 makes the field snap shut so a leading zero can never be
+  // cleared. Render '' for NaN and let the placeholder show.
+  const [hours, setHours] = useState<number>(Number.NaN);
+  const [minutes, setMinutes] = useState<number>(Number.NaN);
   const [source, setSource] = useState<'historical' | 'imported' | 'correction'>('historical');
   const [note, setNote] = useState('');
   const [useCustomGame, setUseCustomGame] = useState(false);
   const [customGameTitle, setCustomGameTitle] = useState('');
 
-  const [adjHours, setAdjHours] = useState<number>(0);
-  const [adjMinutes, setAdjMinutes] = useState<number>(0);
+  const [adjHours, setAdjHours] = useState<number>(Number.NaN);
+  const [adjMinutes, setAdjMinutes] = useState<number>(Number.NaN);
   const [adjSign, setAdjSign] = useState<number>(1);
   const [adjReason, setAdjReason] = useState('');
 
-  const [targetHours, setTargetHours] = useState<number>(0);
-  const [targetMinutes, setTargetMinutes] = useState<number>(0);
+  const [targetHours, setTargetHours] = useState<number>(Number.NaN);
+  const [targetMinutes, setTargetMinutes] = useState<number>(Number.NaN);
   const [targetReason, setTargetReason] = useState('');
 
   const upsertGameOption = (id: number, displayName?: string) => {
@@ -219,6 +243,15 @@ export default function PlaytimeManagementPage() {
       setError('Enter a custom game title or uncheck override');
       return;
     }
+    if (zeroIfEmpty(hours) * 60 + zeroIfEmpty(minutes) <= 0) {
+      setError('Enter hours or minutes greater than zero');
+      return;
+    }
+    const rangeError = durationRangeError(hours, minutes, 'Manual time');
+    if (rangeError) {
+      setError(rangeError);
+      return;
+    }
 
     try {
       const payload = {
@@ -227,10 +260,10 @@ export default function PlaytimeManagementPage() {
         game_id: useCustomGame ? undefined : Number(gameId),
         use_custom_game_title: useCustomGame,
         custom_game_title: useCustomGame ? customTitle : undefined,
-        hours: Number(hours),
-        minutes: Number(minutes),
+        hours: zeroIfEmpty(hours),
+        minutes: zeroIfEmpty(minutes),
         source,
-        note,
+        note: note.trim() || undefined,
       };
       const result = canManageAll ? await addManualPlaytime(payload) : await addOwnManualPlaytime(payload);
       if (result?.game_id) {
@@ -253,6 +286,19 @@ export default function PlaytimeManagementPage() {
       setError('Select a user and game before saving an adjustment');
       return;
     }
+    if (!adjReason.trim()) {
+      setError('Enter a reason - the entry history shows why the total changed');
+      return;
+    }
+    if (zeroIfEmpty(adjHours) * 60 + zeroIfEmpty(adjMinutes) <= 0) {
+      setError('Enter hours or minutes greater than zero');
+      return;
+    }
+    const rangeError = durationRangeError(adjHours, adjMinutes, 'Adjustment');
+    if (rangeError) {
+      setError(rangeError);
+      return;
+    }
     try {
       const payload = {
         guild_id: guildId,
@@ -260,10 +306,10 @@ export default function PlaytimeManagementPage() {
         game_id: useCustomGame ? undefined : Number(gameId),
         use_custom_game_title: useCustomGame,
         custom_game_title: useCustomGame ? customTitle : undefined,
-        hours: Number(adjHours),
-        minutes: Number(adjMinutes),
+        hours: zeroIfEmpty(adjHours),
+        minutes: zeroIfEmpty(adjMinutes),
         sign: Number(adjSign),
-        reason: adjReason,
+        reason: adjReason.trim(),
       };
       const result = canManageAll ? await addAdjustment(payload) : await addOwnAdjustment(payload);
       if (result?.game_id) {
@@ -287,8 +333,24 @@ export default function PlaytimeManagementPage() {
       setError('Select a user and game before applying an absolute total');
       return;
     }
+    if (!targetReason.trim()) {
+      setError('Enter a reason - the entry history shows why the total changed');
+      return;
+    }
+    // A zero total is meaningful here (it corrects the game back to nothing),
+    // so only the shape of the numbers is validated - but both fields empty
+    // is a mistake, not a zero.
+    if (Number.isNaN(targetHours) && Number.isNaN(targetMinutes)) {
+      setError('Enter the total you want to set');
+      return;
+    }
+    const rangeError = durationRangeError(targetHours, targetMinutes, 'Absolute total');
+    if (rangeError) {
+      setError(rangeError);
+      return;
+    }
     try {
-      const desiredTotalSeconds = Number(targetHours) * 3600 + Number(targetMinutes) * 60;
+      const desiredTotalSeconds = zeroIfEmpty(targetHours) * 3600 + zeroIfEmpty(targetMinutes) * 60;
       const payload = {
         guild_id: guildId,
         user_id: canManageAll ? Number(userId) : Number(currentTrackedUserId || userId),
@@ -296,7 +358,7 @@ export default function PlaytimeManagementPage() {
         use_custom_game_title: useCustomGame,
         custom_game_title: useCustomGame ? customTitle : undefined,
         desired_total_seconds: desiredTotalSeconds,
-        reason: targetReason,
+        reason: targetReason.trim(),
       };
       const result = canManageAll ? await setTotal(payload) : await setOwnTotal(payload);
       if (result?.game_id) {
@@ -425,31 +487,39 @@ export default function PlaytimeManagementPage() {
         <form className="card" onSubmit={handleManual}>
           <div className="card-head">
             <div className="card-head-main">
-              <h2 className="card-title">Add manual time</h2>
+              <h2 className="card-title">
+                <InfoTip text="Playtime you know about but Discord never recorded. Stored as its own entry alongside sessions - it never edits recorded history.">
+                  Add manual time
+                </InfoTip>
+              </h2>
               <div className="card-desc">Missing past time or imports that never came from live Discord sessions.</div>
             </div>
           </div>
           <div className="form-grid-3">
             <div className="form-field">
-              <label htmlFor="manual-hours">Hours</label>
+              <label htmlFor="manual-hours">
+                <InfoTip text={HOURS_TIP}>Hours</InfoTip>
+              </label>
               <input
                 id="manual-hours"
                 type="number"
                 min={0}
-                value={hours}
-                onChange={(e) => setHours(Number(e.target.value))}
+                value={Number.isNaN(hours) ? '' : hours}
+                onChange={(e) => setHours(e.currentTarget.valueAsNumber)}
                 placeholder="0"
               />
             </div>
             <div className="form-field">
-              <label htmlFor="manual-minutes">Minutes</label>
+              <label htmlFor="manual-minutes">
+                <InfoTip text={MINUTES_TIP}>Minutes</InfoTip>
+              </label>
               <input
                 id="manual-minutes"
                 type="number"
                 min={0}
                 max={59}
-                value={minutes}
-                onChange={(e) => setMinutes(Number(e.target.value))}
+                value={Number.isNaN(minutes) ? '' : minutes}
+                onChange={(e) => setMinutes(e.currentTarget.valueAsNumber)}
                 placeholder="0"
               />
             </div>
@@ -482,38 +552,48 @@ export default function PlaytimeManagementPage() {
         <form className="card" onSubmit={handleAdjustment}>
           <div className="card-head">
             <div className="card-head-main">
-              <h2 className="card-title">Add adjustment</h2>
+              <h2 className="card-title">
+                <InfoTip text="A delta on top of the existing total for this user and game. Saved as a correction entry, so the history shows what changed and why.">
+                  Add adjustment
+                </InfoTip>
+              </h2>
               <div className="card-desc">Quick corrections only. Positive adds time, negative subtracts time.</div>
             </div>
           </div>
           <div className="form-grid-4">
             <div className="form-field">
-              <label htmlFor="adjust-sign">Sign</label>
+              <label htmlFor="adjust-sign">
+                <InfoTip text={SIGN_TIP}>Sign</InfoTip>
+              </label>
               <select id="adjust-sign" value={adjSign} onChange={(e) => setAdjSign(Number(e.target.value))}>
                 <option value={1}>+</option>
                 <option value={-1}>-</option>
               </select>
             </div>
             <div className="form-field">
-              <label htmlFor="adjust-hours">Hours</label>
+              <label htmlFor="adjust-hours">
+                <InfoTip text={HOURS_TIP}>Hours</InfoTip>
+              </label>
               <input
                 id="adjust-hours"
                 type="number"
                 min={0}
-                value={adjHours}
-                onChange={(e) => setAdjHours(Number(e.target.value))}
+                value={Number.isNaN(adjHours) ? '' : adjHours}
+                onChange={(e) => setAdjHours(e.currentTarget.valueAsNumber)}
                 placeholder="0"
               />
             </div>
             <div className="form-field">
-              <label htmlFor="adjust-minutes">Minutes</label>
+              <label htmlFor="adjust-minutes">
+                <InfoTip text={MINUTES_TIP}>Minutes</InfoTip>
+              </label>
               <input
                 id="adjust-minutes"
                 type="number"
                 min={0}
                 max={59}
-                value={adjMinutes}
-                onChange={(e) => setAdjMinutes(Number(e.target.value))}
+                value={Number.isNaN(adjMinutes) ? '' : adjMinutes}
+                onChange={(e) => setAdjMinutes(e.currentTarget.valueAsNumber)}
                 placeholder="0"
               />
             </div>
@@ -534,7 +614,11 @@ export default function PlaytimeManagementPage() {
         <form className="card" onSubmit={handleSetTotal}>
           <div className="card-head">
             <div className="card-head-main">
-              <h2 className="card-title">Set absolute total</h2>
+              <h2 className="card-title">
+                <InfoTip text="State the final total you want. The difference from the current total is saved as an adjustment; a zero total corrects the game back to nothing.">
+                  Set absolute total
+                </InfoTip>
+              </h2>
               <div className="card-desc">
                 Calculates a hidden adjustment delta; existing session history is not rewritten.
               </div>
@@ -551,20 +635,22 @@ export default function PlaytimeManagementPage() {
                 id="target-hours"
                 type="number"
                 min={0}
-                value={targetHours}
-                onChange={(e) => setTargetHours(Number(e.target.value))}
+                value={Number.isNaN(targetHours) ? '' : targetHours}
+                onChange={(e) => setTargetHours(e.currentTarget.valueAsNumber)}
                 placeholder="0"
               />
             </div>
             <div className="form-field">
-              <label htmlFor="target-minutes">Target minutes</label>
+              <label htmlFor="target-minutes">
+                <InfoTip text={MINUTES_TIP}>Target minutes</InfoTip>
+              </label>
               <input
                 id="target-minutes"
                 type="number"
                 min={0}
                 max={59}
-                value={targetMinutes}
-                onChange={(e) => setTargetMinutes(Number(e.target.value))}
+                value={Number.isNaN(targetMinutes) ? '' : targetMinutes}
+                onChange={(e) => setTargetMinutes(e.currentTarget.valueAsNumber)}
                 placeholder="0"
               />
             </div>

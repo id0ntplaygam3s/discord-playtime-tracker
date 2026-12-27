@@ -55,11 +55,11 @@ const navGroups: NavGroup[] = [
     id: 'admin',
     label: 'Admin',
     items: [
-      { to: '/audit-log', label: 'Audit log', perms: ['audit.view'] },
+      { to: '/audit-log', label: 'Audit log', short: 'Audit', perms: ['audit.view'] },
       { to: '/accounts', label: 'Accounts', perms: ['users.manage'] },
       { to: '/registrations', label: 'Registrations', perms: ['registrations.view'] },
       { to: '/permissions', label: 'Permissions', perms: ['permissions.view'] },
-      { to: '/system-status', label: 'System status', perms: ['settings.view'] },
+      { to: '/system-status', label: 'System status', short: 'System', perms: ['settings.view'] },
       { to: '/settings', label: 'Settings', perms: ['settings.view'] },
     ],
   },
@@ -337,6 +337,26 @@ export default function AppLayout({
     (item) => !item.perms || item.perms.some((p) => permissionSet.has(p)),
   );
 
+  // Keep the active chip centred in the mobile scroll strip when the route
+  // or the visible chip set changes (permissions load asynchronously). Pure
+  // container math — scrollTo on the strip itself — so the page never
+  // scrolls. No-op while the strip is hidden (desktop layout renders
+  // zero-size rects).
+  const chipStripRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const strip = chipStripRef.current;
+    if (!strip) return;
+    const active = strip.querySelector<HTMLElement>('.chip-link.is-active');
+    if (!active) return;
+    const stripBox = strip.getBoundingClientRect();
+    const activeBox = active.getBoundingClientRect();
+    if (stripBox.width === 0 || activeBox.width === 0) return;
+    const delta = activeBox.left - stripBox.left - (stripBox.width - activeBox.width) / 2;
+    if (Math.abs(delta) < 4) return;
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    strip.scrollTo({ left: strip.scrollLeft + delta, behavior: reduceMotion ? 'auto' : 'smooth' });
+  }, [pathname, layoutMode, visibleChips.length]);
+
   return (
     <div className={`layout-shell layout-${layoutMode}`}>
       <header className="topbar">
@@ -363,7 +383,7 @@ export default function AppLayout({
               />
             ))}
           </div>
-          <div className="nav-chips">
+          <div className="nav-chips" ref={chipStripRef}>
             {visibleChips.map((item) => (
               <NavLink
                 key={item.to}

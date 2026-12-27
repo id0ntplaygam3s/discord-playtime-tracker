@@ -360,6 +360,59 @@ def test_active_sessions_allows_guild_id_zero_fallback(client, db_session):
     assert any(row['user_id'] == user.id for row in resp.json())
 
 
+def test_activity_rows_carry_session_durations(client, db_session):
+    from app.models import ActivitySession, Game, User
+
+    headers = _auth_header(client)
+    user = User(guild_id=1, discord_user_id=919191, username='durations', display_name='Duration User')
+    game = Game(normalized_name='duration-game', display_name='Duration Game')
+    db_session.add_all([user, game])
+    db_session.commit()
+    db_session.refresh(user)
+    db_session.refresh(game)
+
+    now = datetime.now(UTC)
+    ended_start = now - timedelta(minutes=150)
+    ended_end = ended_start + timedelta(minutes=90)
+    live_start = now - timedelta(minutes=45)
+    db_session.add_all(
+        [
+            ActivitySession(
+                guild_id=1,
+                user_id=user.id,
+                game_id=game.id,
+                started_at=ended_start,
+                ended_at=ended_end,
+            ),
+            ActivitySession(
+                guild_id=1,
+                user_id=user.id,
+                game_id=game.id,
+                started_at=live_start,
+                ended_at=None,
+            ),
+        ]
+    )
+    db_session.commit()
+
+    active = client.get('/api/activity/active', params={'guild_id': 1}, headers=headers)
+    assert active.status_code == 200
+    live_rows = [row for row in active.json() if row['user_id'] == user.id]
+    assert len(live_rows) == 1
+    # Started 45 minutes ago; allow a couple of minutes of test-run drift.
+    assert 45 * 60 <= live_rows[0]['elapsed_seconds'] <= 45 * 60 + 120
+
+    recent = client.get('/api/activity/recent', params={'guild_id': 1}, headers=headers)
+    assert recent.status_code == 200
+    rows = [row for row in recent.json() if row['user_name'] == 'Duration User']
+    stopped = [row for row in rows if row['event'] == 'stopped']
+    started = [row for row in rows if row['event'] == 'started']
+    assert len(stopped) == 1
+    assert stopped[0]['duration_seconds'] == 90 * 60
+    assert len(started) == 1
+    assert 45 * 60 <= started[0]['duration_seconds'] <= 45 * 60 + 120
+
+
 def test_recent_entries_include_adjustments(client, db_session):
     from app.models import Game, User
 
@@ -410,6 +463,100 @@ def test_recent_entries_include_adjustments(client, db_session):
     rows = recent.json()
     assert any(row['source'] == 'historical' for row in rows)
     assert any(row['source'] == 'adjustment' for row in rows)
+
+
+def test_adjustment_rejects_out_of_range_durations(client, db_session):
+    from app.models import Game, User
+
+    headers = _auth_header(client)
+    user = User(guild_id=1, discord_user_id=4747, username='adjrange', display_name='Adj Range User')
+    game = Game(normalized_name='adjrange-game', display_name='Adj Range Game')
+    db_session.add_all([user, game])
+    db_session.commit()
+    db_session.refresh(user)
+    db_session.refresh(game)
+
+    base = {'guild_id': 1, 'user_id': user.id, 'game_id': game.id, 'sign': 1, 'reason': 'range probe'}
+    too_many_minutes = client.post(
+        '/api/management/adjustments', json={**base, 'hours': 1, 'minutes': 90}, headers=headers
+    )
+    assert too_many_minutes.status_code == 422
+    negative_hours = client.post(
+        '/api/management/adjustments', json={**base, 'hours': -1, 'minutes': 0}, headers=headers
+    )
+    assert negative_hours.status_code == 422
+    valid = client.post('/api/management/adjustments', json={**base, 'hours': 1, 'minutes': 59}, headers=headers)
+    assert valid.status_code == 200
+
+
+def test_set_total_accepts_zero(client, db_session):
+    from app.models import Game, User
+
+    headers = _auth_header(client)
+    user = User(guild_id=1, discord_user_id=4848, username='zerototal', display_name='Zero Total User')
+    game = Game(normalized_name='zerototal-game', display_name='Zero Total Game')
+    db_session.add_all([user, game])
+    db_session.commit()
+    db_session.refresh(user)
+    db_session.refresh(game)
+
+    added = client.post(
+        '/api/management/manual-playtime',
+        json={'guild_id': 1, 'user_id': user.id, 'game_id': game.id, 'hours': 1, 'minutes': 0, 'source': 'historical'},
+        headers=headers,
+    )
+    assert added.status_code == 200
+
+    # The dashboard form treats a zero total as a meaningful correction
+    # (back to nothing), so the schema must not reject it.
+    zeroed = client.post(
+        '/api/management/set-total',
+        json={
+            'guild_id': 1,
+            'user_id': user.id,
+            'game_id': game.id,
+            'desired_total_seconds': 0,
+            'reason': 'correction back to zero',
+        },
+        headers=headers,
+    )
+    assert zeroed.status_code == 200
+    assert zeroed.json()['delta_seconds'] == -3600
+
+
+def test_rename_rejects_blank_and_oversized_titles(client, db_session):
+    from app.models import Game, User
+
+    headers = _auth_header(client)
+    user = User(guild_id=1, discord_user_id=4949, username='rename', display_name='Rename User')
+    game = Game(normalized_name='rename-game', display_name='Rename Game')
+    db_session.add_all([user, game])
+    db_session.commit()
+    db_session.refresh(user)
+    db_session.refresh(game)
+
+    # Renaming requires guild data on the game; a manual entry provides it.
+    added = client.post(
+        '/api/management/manual-playtime',
+        json={'guild_id': 1, 'user_id': user.id, 'game_id': game.id, 'hours': 1, 'minutes': 0, 'source': 'historical'},
+        headers=headers,
+    )
+    assert added.status_code == 200
+
+    blank = client.post(f'/api/games/{game.id}/rename', json={'guild_id': 1, 'display_name': '   '}, headers=headers)
+    assert blank.status_code == 400
+    oversized = client.post(
+        f'/api/games/{game.id}/rename', json={'guild_id': 1, 'display_name': 'x' * 256}, headers=headers
+    )
+    assert oversized.status_code == 400
+
+    ok = client.post(
+        f'/api/games/{game.id}/rename', json={'guild_id': 1, 'display_name': '  Renamed Game  '}, headers=headers
+    )
+    assert ok.status_code == 200
+    db_session.expire_all()
+    renamed = db_session.query(Game).filter(Game.id == game.id).first()
+    assert renamed.display_name == 'Renamed Game'
 
 
 def test_custom_title_override_creates_distinct_game(client, db_session):

@@ -66,9 +66,15 @@ export default function LoginPage({ onAuth }: { onAuth: () => void }) {
     event.preventDefault();
     setError(null);
     setMessage(null);
+    // Empty credentials still count against the login rate limit, so
+    // reject them locally instead of burning the quota.
+    if (!username.trim() || !password) {
+      setError('Username and password are required');
+      return;
+    }
     setIsAdminLoading(true);
     try {
-      const token = await login(username, password);
+      const token = await login(username.trim(), password);
       localStorage.setItem('tracker_token', token);
       onAuth();
     } catch (err: any) {
@@ -82,6 +88,10 @@ export default function LoginPage({ onAuth }: { onAuth: () => void }) {
     event.preventDefault();
     setError(null);
     setMessage(null);
+    if (!accountUserId || !password) {
+      setError('Select your account and enter your password');
+      return;
+    }
     setIsAccountLoading(true);
     try {
       const token = await accountLogin(accountUserId, password);
@@ -98,6 +108,18 @@ export default function LoginPage({ onAuth }: { onAuth: () => void }) {
     event.preventDefault();
     setError(null);
     setMessage(null);
+    if (!registrationUserId) {
+      setError('Select the account you are registering');
+      return;
+    }
+    if (!registrationPassword) {
+      setError('Password is required');
+      return;
+    }
+    if (registrationPassword !== registrationConfirm) {
+      setError('Passwords do not match');
+      return;
+    }
     try {
       const result = await registerAccount(registrationUserId, registrationPassword, registrationConfirm);
       setMessage(result.status === 'pending' ? 'Registration submitted and pending approval.' : 'Registration submitted.');
@@ -125,8 +147,20 @@ export default function LoginPage({ onAuth }: { onAuth: () => void }) {
     event.preventDefault();
     setError(null);
     setMessage(null);
+    if (!resetToken.trim()) {
+      setError('Paste the reset token first');
+      return;
+    }
+    if (!newPassword) {
+      setError('New password is required');
+      return;
+    }
+    if (newPassword !== newPasswordConfirm) {
+      setError('Passwords do not match');
+      return;
+    }
     try {
-      await completePasswordReset(resetToken, newPassword, newPasswordConfirm);
+      await completePasswordReset(resetToken.trim(), newPassword, newPasswordConfirm);
       setMessage('Password reset complete. You can now sign in.');
       setResetToken('');
       setNewPassword('');

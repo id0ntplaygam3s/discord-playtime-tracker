@@ -210,7 +210,16 @@ def rename_game(
         raise HTTPException(status_code=404, detail="Game not found")
 
     old_name = game.display_name
-    game.display_name = payload.get("display_name", old_name)
+    raw_name = payload.get("display_name")
+    if raw_name is None:
+        new_name = old_name
+    else:
+        new_name = str(raw_name).strip()
+        if not new_name:
+            raise HTTPException(status_code=400, detail="display_name must not be empty")
+        if len(new_name) > 255:
+            raise HTTPException(status_code=400, detail="display_name must be 255 characters or fewer")
+    game.display_name = new_name
     if old_name != game.display_name:
         add_alias_if_missing(db, game.id, old_name)
     db.commit()

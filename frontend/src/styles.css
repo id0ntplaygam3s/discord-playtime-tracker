@@ -247,6 +247,16 @@ a:focus-visible,
   text-decoration-color: var(--accent);
 }
 
+/* Permissions tables: the code and its description tip share one cell. */
+.perm-code-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+
+
 /* Bubble rendered through a portal with fixed positioning (see InfoTip):
    escapes scrolling tables/panels and is clamped to the viewport in JS.
    z 60 keeps background bubbles under menus (70), the topbar (75),
@@ -436,10 +446,29 @@ a:focus-visible,
   flex-wrap: wrap;
 }
 
+/* Mobile nav: one nowrap scroll strip. Chips never wrap, so the topbar
+   height stays constant no matter how many tabs the account can see
+   (an admin gets ~16) or whether permissions have loaded yet — the page
+   content below no longer jumps. AppLayout centres the active chip on
+   route change. The 4px padding keeps the 2px focus ring (offset 2px)
+   from being clipped by the scroll container. */
 .nav-chips {
   display: none;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 6px;
+  min-width: 0;
+  padding: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.nav-chips::-webkit-scrollbar {
+  display: none;
+}
+
+.nav-chips .chip-link {
+  flex: 0 0 auto;
 }
 
 .chip,

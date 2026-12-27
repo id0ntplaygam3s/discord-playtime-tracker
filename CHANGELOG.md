@@ -7,6 +7,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Mobile navigation is now a single scrolling row of tabs; the active tab
+  is scrolled into view and the tab bar no longer wraps or shifts between
+  screens. The desktop layout is unchanged.
+- Every permission code explains itself: role defaults and per-user
+  overrides on the Permissions screen show an info tip with the rendered
+  permission description, and the seeded descriptions were enriched.
+- The activity screen's relative time text now reveals the recorded
+  session length in a tooltip: elapsed time for running sessions, the
+  full span for stopped ones.
+- Playtime forms start empty instead of pre-filled zeros, reject bad
+  numbers locally, and explain what each field does.
+- Dashboard forms validate their inputs before submitting: settings
+  numerics must be whole numbers of one or more, text settings are
+  trimmed and capped, sign-in/registration/reset reject empty or
+  mismatched credentials locally (without burning the login rate quota),
+  Steam import re-checks the profile and game cap at import time, and
+  the game rename caps the new title at the database limit.
+
+### Changed
+
+- Resetting permissions to defaults asks for confirmation first; the
+  action clears every per-user override in one click.
+
+### Fixed
+
+- Adjustments reject out-of-range hour/minute values, and setting an
+  absolute total of zero is now a valid correction instead of an error.
+- Renaming a game trims the new title and rejects blank or oversized
+  titles with a clear error instead of a database failure.
+- The active-session uniqueness constraint is a partial index on SQLite
+  too, so multiple ended sessions for a user are accepted instead of
+  failing with a server error; only a second open session is rejected,
+  matching Postgres.
+
 ## [1.6.1] - 2026-12-27
 
 ### Fixed

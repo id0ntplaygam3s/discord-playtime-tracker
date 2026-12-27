@@ -8,6 +8,7 @@ import {
   updateRolePermissions,
 } from '../api/adminApi';
 import Card from '../components/ui/Card';
+import ConfirmDialog from '../components/ui/ConfirmDialog';
 import DataTable, { type DataTableColumn } from '../components/ui/DataTable';
 import InfoTip from '../components/ui/InfoTip';
 import PageHeader from '../components/ui/PageHeader';
@@ -33,6 +34,17 @@ type OverrideAccountRow = {
   display_name: string;
 };
 
+// Code plus an "i" tip carrying the API's description, shared by the role
+// matrix and the override table so every row explains itself.
+function PermissionCodeCell({ row }: { row: PermissionRow }) {
+  return (
+    <span className="perm-code-cell">
+      {row.code}
+      {row.description ? <InfoTip label={`What "${row.code}" allows`} text={row.description} /> : null}
+    </span>
+  );
+}
+
 export default function PermissionsPage() {
   const guildId = Number(import.meta.env.VITE_GUILD_ID || 0);
   const [permissions, setPermissions] = useState<PermissionRow[]>([]);
@@ -44,6 +56,8 @@ export default function PermissionsPage() {
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [resetting, setResetting] = useState(false);
 
   const load = async () => {
     setError(null);
@@ -95,7 +109,11 @@ export default function PermissionsPage() {
 
   const matrixColumns = useMemo<DataTableColumn<PermissionRow>[]>(() => {
     const base: DataTableColumn<PermissionRow>[] = [
-      { key: 'code', header: <InfoTip text={PERMISSION_CODES_TIP}>Permission</InfoTip> },
+      {
+        key: 'code',
+        header: <InfoTip text={PERMISSION_CODES_TIP}>Permission</InfoTip>,
+        render: (row) => <PermissionCodeCell row={row} />,
+      },
     ];
     for (const roleName of roleNames) {
       base.push({
@@ -145,13 +163,17 @@ export default function PermissionsPage() {
   const handleResetDefaults = async () => {
     setError(null);
     setMessage(null);
+    setResetting(true);
     try {
       const result = await resetPermissionsToDefaults();
       setMessage(`Permissions reset to defaults. Cleared ${result?.cleared_user_overrides || 0} user overrides.`);
       setOverrides({});
       await load();
+      setConfirmReset(false);
     } catch (err: any) {
       setError(err?.response?.data?.detail || 'Failed to reset permissions');
+    } finally {
+      setResetting(false);
     }
   };
 
@@ -180,7 +202,7 @@ export default function PermissionsPage() {
         subtitle="Manage role defaults and per-user overrides."
         actions={
           <span className="toolbar-actions">
-            <button type="button" className="btn" onClick={() => void handleResetDefaults()}>
+            <button type="button" className="btn" onClick={() => setConfirmReset(true)}>
               Reset Permissions To Default
             </button>
             <InfoTip
@@ -257,6 +279,7 @@ export default function PermissionsPage() {
                       Permission
                     </InfoTip>
                   ),
+                  render: (row) => <PermissionCodeCell row={row} />,
                 },
                 {
                   key: 'override',
@@ -289,6 +312,17 @@ export default function PermissionsPage() {
           </div>
         )}
       </Card>
+
+      <ConfirmDialog
+        open={confirmReset}
+        title="Reset permissions to defaults?"
+        body="The role matrix returns to its defaults and every per-user override is cleared, so each account falls back to its role. This cannot be undone."
+        confirmLabel="Reset"
+        danger
+        busy={resetting}
+        onConfirm={() => void handleResetDefaults()}
+        onCancel={() => setConfirmReset(false)}
+      />
     </div>
   );
 }

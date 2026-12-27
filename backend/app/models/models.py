@@ -17,6 +17,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -316,6 +317,18 @@ class ActivitySession(Base, TimestampMixin):
         CheckConstraint("ended_at IS NULL OR ended_at >= started_at", name="ck_sessions_end_after_start"),
         Index("ix_sessions_user_started", "user_id", "started_at"),
         Index("ix_sessions_game_started", "game_id", "started_at"),
+        # One OPEN session per user per guild; ended sessions are unlimited.
+        # The WHERE clause must be given per dialect: postgresql_where alone
+        # is ignored on SQLite, which turned this into a plain unique index
+        # and made any second session for a user fail.
+        Index(
+            "uq_active_session_per_user",
+            "guild_id",
+            "user_id",
+            unique=True,
+            postgresql_where=text("ended_at IS NULL"),
+            sqlite_where=text("ended_at IS NULL"),
+        ),
     )
 
 

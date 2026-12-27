@@ -6,6 +6,7 @@ import { useAppPreferences } from '../context/AppPreferencesContext';
 import Card from '../components/ui/Card';
 import InfoTip from '../components/ui/InfoTip';
 import PageHeader from '../components/ui/PageHeader';
+import { formatDuration } from '../utils/time';
 
 dayjs.extend(relativeTime);
 
@@ -15,6 +16,7 @@ interface ActiveRow {
   game_name: string;
   avatar_url?: string | null;
   started_at: string;
+  elapsed_seconds: number;
 }
 
 interface RecentRow {
@@ -22,6 +24,7 @@ interface RecentRow {
   game_name: string;
   event: string;
   happened_at: string;
+  duration_seconds: number;
 }
 
 export default function ActivityPage() {
@@ -105,7 +108,11 @@ export default function ActivityPage() {
                     <div className="session-user">{row.user_name}</div>
                   </div>
                   <div className="session-game">{row.game_name}</div>
-                  <div className="session-time">Started {dayjs(row.started_at).fromNow()}</div>
+                  <div className="session-time">
+                    <InfoTip text={`Playing for ${formatDuration(row.elapsed_seconds)} so far.`}>
+                      Started {dayjs(row.started_at).fromNow()}
+                    </InfoTip>
+                  </div>
                 </div>
               ))
             )}
@@ -129,7 +136,15 @@ export default function ActivityPage() {
                       {row.user_name} {row.event === 'started' ? 'started' : 'stopped'} playing {row.game_name}
                     </div>
                     <div className="session-time" title={dayjs(row.happened_at).format('YYYY-MM-DD HH:mm:ss')}>
-                      {dayjs(row.happened_at).fromNow()}
+                      <InfoTip
+                        text={
+                          row.event === 'stopped'
+                            ? `Played for ${formatDuration(row.duration_seconds)}.`
+                            : `Playing for ${formatDuration(row.duration_seconds)} so far.`
+                        }
+                      >
+                        {dayjs(row.happened_at).fromNow()}
+                      </InfoTip>
                     </div>
                   </div>
                 ))}
