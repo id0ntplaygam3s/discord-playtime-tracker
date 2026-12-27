@@ -328,10 +328,10 @@ jobs:
   publish:
     needs: [detect-changes, prepare-release, build-amd64, build-arm64]
     runs-on: ubuntu-latest
-    # A conditional expression keeps this job alive even when a dependency
-    # was skipped; a failed or skipped arch build makes the condition false,
-    # so a half-built release is never published.
-    if: needs['build-amd64'].result == 'success()' && needs['build-arm64'].result == 'success()'
+    # needs.<job>.result is a bare string (success/failure/cancelled/skipped),
+    # not the success() status-check form. Only publish when both arch
+    # builds succeeded, so a half-built release is never published.
+    if: needs['build-amd64'].result == 'success' && needs['build-arm64'].result == 'success'
     permissions:
       contents: write
     steps:
