@@ -168,12 +168,12 @@ export default function GamesGraphPage() {
         </label>
         <label className="inline-check">
           <input type="checkbox" checked={splitByPlayer} onChange={(e) => setSplitByPlayer(e.target.checked)} />
-          Split by player
           <InfoTip
             edge
-            label="About splitting by player"
             text="Stacks each game's bar by the top 6 players across the top 10 games, so you can see who drives each game's total. The Legend only applies in this mode."
-          />
+          >
+            Split by player
+          </InfoTip>
         </label>
         <label className="inline-check">
           <input
@@ -182,11 +182,9 @@ export default function GamesGraphPage() {
             onChange={(e) => setShowLegend(e.target.checked)}
             disabled={!splitByPlayer}
           />
-          Legend
-          <InfoTip
-            label="About the legend"
-            text="Shows the player colour key. Enabled only while Split by player is on — plain bars are one colour per game."
-          />
+          <InfoTip text="Shows the player colour key. Enabled only while Split by player is on — plain bars are one colour per game.">
+            Legend
+          </InfoTip>
         </label>
         <label className="inline-check">
           <input type="checkbox" checked={showValues} onChange={(e) => setShowValues(e.target.checked)} />

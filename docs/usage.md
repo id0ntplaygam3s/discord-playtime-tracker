@@ -172,16 +172,32 @@ Related API endpoints:
 - `GET /api/games/meta/merge-suggestions`
 - `POST /api/games/meta/merge-suggestions/{source_game_id}/{target_game_id}/ignore`
 
+## Settings
+
+The admin `Settings` screen edits the database-backed runtime settings.
+Finite-choice fields render as dropdowns instead of free text:
+
+- **Default registration role** lists the roles that exist in the permission
+  system, fetched live from the server, so the value offered is always a role
+  that can actually be granted.
+- **Dashboard default range** and **Dashboard selected game default range**
+  offer the dashboard range vocabulary (`7d` … `All time`). `Custom` is a
+  viewing mode, not a storable default, so it is not offered.
+
+A stored value outside the option list (e.g. a renamed role) is kept visible
+as an extra option rather than being silently replaced on save.
+
 ## Explanatory tooltips
 
 Two trigger styles open the same portal-rendered bubble:
 
-- **Hover the content itself** — card titles, column headers and concept
-  labels ("Combined", "Shared games", "Target hours") carry a dotted
-  underline; hover, keyboard-focus or tap the text to learn what it means or
-  how it is calculated.
-- **The "i" button** — used where a single glyph is tidier than an underlined
-  label: toolbars, checkboxes and settings keys.
+- **Hover the content itself** — card titles, column headers, filter
+  checkboxes, settings keys and concept labels ("Combined", "Shared games",
+  "Target hours") carry a dotted underline; hover, keyboard-focus or tap the
+  text to learn what it means or how it is calculated.
+- **The "i" button** — reserved for the few one-off spots where a single
+  glyph is tidier than underlining the adjacent text: tips beside toolbar
+  buttons (export, scope toggle, reset defaults).
 
 Coverage spans every page: settings keys, import modes, admin decisions,
 graph toggles, dashboard display options, the meaning of the playtime

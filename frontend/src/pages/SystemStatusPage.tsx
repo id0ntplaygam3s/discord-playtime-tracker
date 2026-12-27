@@ -74,19 +74,16 @@ export default function SystemStatusPage() {
               <strong>Bot uptime:</strong> {formatDuration(Number(status.bot_uptime_seconds || 0))}
             </div>
             <div>
-              <strong>Active sessions:</strong> {status.active_sessions}{' '}
-              <InfoTip
-                label="About active sessions"
-                text="Members the bot currently sees playing something in Discord. Zero is normal whenever nobody is online."
-              />
+              <InfoTip text="Members the bot currently sees playing something in Discord. Zero is normal whenever nobody is online.">
+                <strong>Active sessions:</strong>
+              </InfoTip>{' '}
+              {status.active_sessions}
             </div>
             <div>
-              <strong>Last Discord event:</strong>{' '}
-              {status.last_discord_event_at ? dayjs(status.last_discord_event_at).format('YYYY-MM-DD HH:mm:ss') : '-'}{' '}
-              <InfoTip
-                label="About Last Discord event"
-                text="When the bot last received a presence update from Discord. If this stops advancing while members are playing, the bot connection may have stalled."
-              />
+              <InfoTip text="When the bot last received a presence update from Discord. If this stops advancing while members are playing, the bot connection may have stalled.">
+                <strong>Last Discord event:</strong>
+              </InfoTip>{' '}
+              {status.last_discord_event_at ? dayjs(status.last_discord_event_at).format('YYYY-MM-DD HH:mm:ss') : '-'}
             </div>
             <div>
               <strong>Last DB write:</strong>{' '}
