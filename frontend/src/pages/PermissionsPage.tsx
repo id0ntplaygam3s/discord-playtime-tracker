@@ -34,13 +34,16 @@ type OverrideAccountRow = {
   display_name: string;
 };
 
-// Code plus an "i" tip carrying the API's description, shared by the role
-// matrix and the override table so every row explains itself.
+// Code wrapped in a hover tip carrying the API's description, shared by the
+// role matrix and the override table so every row explains itself.
 function PermissionCodeCell({ row }: { row: PermissionRow }) {
   return (
     <span className="perm-code-cell">
-      {row.code}
-      {row.description ? <InfoTip label={`What "${row.code}" allows`} text={row.description} /> : null}
+      {row.description ? (
+        <InfoTip text={row.description}>{row.code}</InfoTip>
+      ) : (
+        row.code
+      )}
     </span>
   );
 }

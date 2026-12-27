@@ -17,25 +17,13 @@ import { customParams, useDashboardData } from '../hooks/useDashboardData';
 import { useDisplayOptions } from '../hooks/useDisplayOptions';
 import { GameUserPlaytime, RankedPlaytime } from '../types';
 import { GRANULARITY_LABEL, formatBucketLabel, granularityForRange } from '../utils/chartGranularity';
+import { RANGE_KEYS, RANGE_LABELS } from '../utils/ranges';
 import { rangeWindowLabel } from '../utils/rangeWindow';
 import { formatDuration } from '../utils/time';
 
 dayjs.extend(relativeTime);
 
-const RANGE_KEYS = ['7d', '14d', '30d', '60d', '90d', '180d', '365d', 'ytd', 'all', 'custom'] as const;
 const QUICK_RANGES = ['7d', '30d', 'ytd', 'all'] as const;
-const RANGE_LABELS: Record<(typeof RANGE_KEYS)[number], string> = {
-  '7d': '7 days',
-  '14d': '14 days',
-  '30d': '30 days',
-  '60d': '60 days',
-  '90d': '90 days',
-  '180d': '6 months',
-  '365d': '365 days',
-  ytd: 'YTD',
-  all: 'All time',
-  custom: 'Custom',
-};
 type RangeKey = (typeof RANGE_KEYS)[number];
 
 const PALETTE = ['#8b9cff', '#22d3ee', '#4ade80', '#f43f5e', '#facc15', '#a78bfa'];
@@ -383,12 +371,12 @@ export default function DashboardPage() {
             {moreOpen && (
               <div className="menu-panel" role="menu">
                 <div className="menu-label">
-                  Date range
                   <InfoTip
                     below
                     text="Longer windows and a custom From/To pair. The chosen range drives every widget on this page and is stored in the URL, so the view can be shared or reloaded."
-                    label="About date ranges"
-                  />
+                  >
+                    Date range
+                  </InfoTip>
                 </div>
                 {RANGE_KEYS.map((key) => (
                   <button
@@ -444,12 +432,12 @@ export default function DashboardPage() {
             {displayOpen && (
               <div className="menu-panel" role="menu">
                 <div className="menu-label">
-                  Dashboard display
                   <InfoTip
                     below
                     text="How charts and ranked lists are decorated. Choices are remembered on this device (localStorage), not per share link."
-                    label="About display options"
-                  />
+                  >
+                    Dashboard display
+                  </InfoTip>
                 </div>
                 <label className="menu-check">
                   <input
@@ -457,11 +445,12 @@ export default function DashboardPage() {
                     checked={options.splitByPlayer}
                     onChange={(e) => setOptions({ splitByPlayer: e.target.checked })}
                   />
-                  Split games by player
                   <InfoTip
                     below
                     text="Colour each bar by player so you can see who is driving a game's total. Requires the Legend toggle to name the colours."
-                  />
+                  >
+                    Split games by player
+                  </InfoTip>
                 </label>
                 <label className="menu-check">
                   <input
@@ -470,11 +459,12 @@ export default function DashboardPage() {
                     disabled={!options.splitByPlayer}
                     onChange={(e) => setOptions({ showLegend: e.target.checked })}
                   />
-                  Legend
                   <InfoTip
                     below
                     text="Show the player colour key next to split bars. Only available while Split games by player is on."
-                  />
+                  >
+                    Legend
+                  </InfoTip>
                 </label>
                 <label className="menu-check">
                   <input
@@ -482,11 +472,12 @@ export default function DashboardPage() {
                     checked={options.showValues}
                     onChange={(e) => setOptions({ showValues: e.target.checked })}
                   />
-                  Values
                   <InfoTip
                     below
                     text="Print the numeric total next to each bar or row. Handy for exact numbers; turn off for a cleaner visual comparison."
-                  />
+                  >
+                    Values
+                  </InfoTip>
                 </label>
                 <label className="menu-check">
                   <input
@@ -494,11 +485,12 @@ export default function DashboardPage() {
                     checked={options.showRangeDates}
                     onChange={(e) => setOptions({ showRangeDates: e.target.checked })}
                   />
-                  Show range dates
                   <InfoTip
                     below
                     text="Add the selected range's start and end dates to the chart caption, so a screenshot or export states its window."
-                  />
+                  >
+                    Show range dates
+                  </InfoTip>
                 </label>
                 <label className="menu-check">
                   <input
@@ -506,11 +498,12 @@ export default function DashboardPage() {
                     checked={options.showDateAxis}
                     onChange={(e) => setOptions({ showDateAxis: e.target.checked })}
                   />
-                  Show date axis
                   <InfoTip
                     below
                     text="Label the chart's x-axis with bucket dates. Off gives a cleaner sparkline-style view when exact dates do not matter."
-                  />
+                  >
+                    Show date axis
+                  </InfoTip>
                 </label>
               </div>
             )}

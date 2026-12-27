@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Settings finite-choice fields are dropdowns: the default registration role
+  lists the roles that exist in the permission system (fetched live, with a
+  static fallback), and the two dashboard default-range settings offer the
+  dashboard range vocabulary. A stored value outside the option list stays
+  visible as an extra option instead of being lost on save.
+
+### Changed
+
+- Explanatory tooltips now read as hover-text on the label itself in most
+  places — filter checkboxes, graph toggles, settings keys, permission codes
+  and system stats carry the dotted underline — with the "i" button reserved
+  for the few spots beside toolbar buttons.
+
 ## [1.7.0] - 2026-12-27
 
 ### Added

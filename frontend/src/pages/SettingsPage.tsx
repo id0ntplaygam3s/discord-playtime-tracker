@@ -1,9 +1,10 @@
 import { FormEvent, useEffect, useState } from 'react';
-import { getRuntimeSettings, updateRuntimeSettings } from '../api/adminApi';
+import { getPermissions, getRuntimeSettings, updateRuntimeSettings } from '../api/adminApi';
 import Card from '../components/ui/Card';
 import InfoTip from '../components/ui/InfoTip';
 import PageHeader from '../components/ui/PageHeader';
 import { ErrorState } from '../components/ui/StateViews';
+import { DEFAULT_RANGE_KEYS, RANGE_LABELS } from '../utils/ranges';
 
 const editableKeys = [
   'application_name',
@@ -30,13 +31,47 @@ function humanize(key: string): string {
 // Guard rails for the settings form. The backend stores whatever type the
 // default has, so these keep nonsense (empties, fractions, zero counters that
 // the backend would silently swap back to its defaults) out of the database.
-const ROLE_CHOICES = ['guest', 'user', 'admin'];
+// The choice fields (role, ranges) render as dropdowns, so they are bounded
+// structurally and only need caps here for free text.
 const TEXT_CAPS: Record<string, number> = {
   application_name: 128,
-  default_registration_role: 32,
-  dashboard_default_range: 32,
-  dashboard_selected_game_default_range: 32,
 };
+
+type RoleChoice = { name: string; display_name: string };
+
+// Fallback when the role list cannot be fetched; matches the AppRoleName
+// enum the backend seeds.
+const FALLBACK_ROLES: RoleChoice[] = [
+  { name: 'guest', display_name: 'Guest' },
+  { name: 'user', display_name: 'User' },
+  { name: 'admin', display_name: 'Admin' },
+];
+
+const ROLE_SETTING_KEY = 'default_registration_role';
+const RANGE_SETTING_KEYS = new Set([
+  'dashboard_default_range',
+  'dashboard_selected_game_default_range',
+]);
+
+/**
+ * Dropdown options for a finite-choice setting. A stored value outside the
+ * option list (a legacy or renamed role, an ad-hoc range) is kept as an
+ * extra option so it stays visible and is not lost on save.
+ */
+function choiceOptions(
+  key: string,
+  current: string,
+  roles: RoleChoice[],
+): { value: string; label: string }[] {
+  const base =
+    key === ROLE_SETTING_KEY
+      ? (roles.length ? roles : FALLBACK_ROLES).map((r) => ({ value: r.name, label: r.display_name }))
+      : DEFAULT_RANGE_KEYS.map((k) => ({ value: k, label: RANGE_LABELS[k] }));
+  if (current && !base.some((o) => o.value === current)) {
+    return [{ value: current, label: `${current} (current value)` }, ...base];
+  }
+  return base;
+}
 
 /**
  * Explanatory copy for the non-obvious runtime settings. Keys whose
@@ -52,7 +87,7 @@ const settingHelp: Record<string, string> = {
   registration_requires_approval:
     'New sign-ups wait for an admin to approve them on the Registrations page. Turn off to let them in straight away.',
   default_registration_role:
-    'Role granted to new accounts when they register. It must be a role that exists in the RBAC list.',
+    'Role granted to new accounts when they register. Pick from the roles that exist in the permission system.',
   auth_max_failed_login_attempts:
     'How many wrong passwords in a row before an account locks itself out of signing in.',
   auth_lock_minutes:
@@ -71,6 +106,7 @@ const settingHelp: Record<string, string> = {
 
 export default function SettingsPage() {
   const [settings, setSettings] = useState<Record<string, any>>({});
+  const [roleChoices, setRoleChoices] = useState<RoleChoice[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -89,6 +125,13 @@ export default function SettingsPage() {
 
   useEffect(() => {
     void load();
+    // The role dropdown mirrors the live role list; on failure the static
+    // fallback in choiceOptions() keeps the picker usable.
+    getPermissions()
+      .then((perms) => {
+        if (Array.isArray(perms?.roles)) setRoleChoices(perms.roles);
+      })
+      .catch(() => undefined);
   }, []);
 
   const handleSubmit = async (event: FormEvent) => {
@@ -118,10 +161,6 @@ export default function SettingsPage() {
         }
         cleaned[key] = trimmed;
       }
-    }
-    if (!ROLE_CHOICES.includes(cleaned.default_registration_role)) {
-      setError(`Default registration role must be one of: ${ROLE_CHOICES.join(', ')}`);
-      return;
     }
     try {
       await updateRuntimeSettings(cleaned);
@@ -186,15 +225,15 @@ export default function SettingsPage() {
             const value = settings[key];
             const isBoolean = typeof value === 'boolean';
             const isNumber = typeof value === 'number';
+            const isChoice =
+              !isBoolean && !isNumber && (key === ROLE_SETTING_KEY || RANGE_SETTING_KEYS.has(key));
             return (
               <div key={key} className="form-field">
                 <label htmlFor={`setting-${key}`}>
-                  {humanize(key)}
-                  {settingHelp[key] && (
-                    <InfoTip
-                      text={settingHelp[key]}
-                      label={`About ${humanize(key).toLowerCase()}`}
-                    />
+                  {settingHelp[key] ? (
+                    <InfoTip text={settingHelp[key]}>{humanize(key)}</InfoTip>
+                  ) : (
+                    humanize(key)
                   )}
                 </label>
                 {isBoolean ? (
@@ -212,6 +251,18 @@ export default function SettingsPage() {
                     value={Number.isNaN(value) ? '' : value}
                     onChange={(e) => setSettings((prev) => ({ ...prev, [key]: e.target.valueAsNumber }))}
                   />
+                ) : isChoice ? (
+                  <select
+                    id={`setting-${key}`}
+                    value={String(value ?? '')}
+                    onChange={(e) => setSettings((prev) => ({ ...prev, [key]: e.target.value }))}
+                  >
+                    {choiceOptions(key, String(value ?? ''), roleChoices).map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
                 ) : (
                   <input
                     id={`setting-${key}`}

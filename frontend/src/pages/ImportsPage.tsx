@@ -176,11 +176,9 @@ export default function ImportsPage() {
         description="Dry-run preview first, then commit in all-or-nothing mode."
         actions={
           <label className="inline-check">
-            Import mode
-            <InfoTip
-              label="About CSV import mode"
-              text="Add: CSV hours stack on top of each member's existing manual totals. Overwrite: the CSV values replace them, so re-importing a corrected file fixes the totals instead of doubling them."
-            />
+            <InfoTip text="Add: CSV hours stack on top of each member's existing manual totals. Overwrite: the CSV values replace them, so re-importing a corrected file fixes the totals instead of doubling them.">
+              Import mode
+            </InfoTip>
             <select
               id="csv-import-mode"
               value={csvImportMode}
@@ -303,12 +301,12 @@ export default function ImportsPage() {
               checked={replacePreviousSteam}
               onChange={(e) => setReplacePreviousSteam(e.target.checked)}
             />
-            Replace previous Steam imports for this Steam profile
             <InfoTip
               edge
-              label="About replacing Steam imports"
               text="On: records from an earlier import of the same Steam profile are removed first, so re-importing after the member played more updates history instead of counting it twice. Off: new records are simply added."
-            />
+            >
+              Replace previous Steam imports for this Steam profile
+            </InfoTip>
           </label>
           <div className="form-field">
             <label htmlFor="steam-max-games">Max games</label>

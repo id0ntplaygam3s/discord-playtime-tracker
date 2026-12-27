@@ -456,12 +456,12 @@ export default function PlaytimeManagementPage() {
 
           <label className="inline-check">
             <input type="checkbox" checked={useCustomGame} onChange={(e) => setUseCustomGame(e.target.checked)} />
-            Override with custom game title
             <InfoTip
               edge
-              label="About custom game titles"
               text="Type a title that is not in the game list yet — saving creates the new game record with this entry. Useful for games Discord has never tracked."
-            />
+            >
+              Override with custom game title
+            </InfoTip>
           </label>
         </div>
 

@@ -242,11 +242,9 @@ export default function GamesAdminPage() {
           <div className="dashboard-toolbar">
             <label className="inline-check">
               <input type="checkbox" checked={showHidden} onChange={(e) => setShowHidden(e.target.checked)} />
-              Show merged/hidden records
-              <InfoTip
-                label="About hidden and merged records"
-                text="Merged games and hidden records drop out of normal lists but keep their playtime, pointing at the canonical game. Turn this on to review or restore them."
-              />
+              <InfoTip text="Merged games and hidden records drop out of normal lists but keep their playtime, pointing at the canonical game. Turn this on to review or restore them.">
+                Show merged/hidden records
+              </InfoTip>
             </label>
             <SearchInput value={search} onChange={setSearch} placeholder="Search games" ariaLabel="Search games" />
             <button type="button" className="btn" onClick={() => void loadAll()}>

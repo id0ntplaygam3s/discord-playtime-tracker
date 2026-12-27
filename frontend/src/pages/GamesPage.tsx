@@ -218,12 +218,12 @@ export default function GamesPage() {
                 checked={showValues}
                 onChange={(e) => setShowValues(e.target.checked)}
               />
-              Values
               <InfoTip
                 edge
-                label="About the Values toggle"
                 text="Print the numeric total next to each bar in the player breakdown. Handy for exact numbers; turn off for a cleaner visual comparison."
-              />
+              >
+                Values
+              </InfoTip>
             </label>
           }
         >
