@@ -104,13 +104,16 @@ jobs:
             echo "frontend=true" >> $GITHUB_OUTPUT
           fi
 
-  build-and-push:
+  prepare-release:
     needs: [detect-changes, test]
     runs-on: ubuntu-latest
-    if: github.event_name != 'pull_request' && (needs.detect-changes.outputs.backend == 'true' || needs.detect-changes.outputs.frontend == 'true')
+    if: github.event_name != 'pull_request'
     permissions:
       contents: write
-      packages: write
+    outputs:
+      release: ${{ steps.prepare.outputs.release }}
+      image_tag: ${{ steps.prepare.outputs.image_tag }}
+      app_version: ${{ steps.prepare.outputs.app_version }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -118,12 +121,34 @@ jobs:
           fetch-depth: 0
 
       - name: Prepare release
-        if: github.event_name == 'push'
         id: prepare
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
+          # dispatch / release events take their version from the event
+          # itself; only main pushes cut a release from the changelog.
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            if [ -n "${{ github.event.inputs.tag }}" ]; then
+              TAG="${{ github.event.inputs.tag }}"
+              echo "release=true" >> "$GITHUB_OUTPUT"
+              echo "image_tag=$TAG" >> "$GITHUB_OUTPUT"
+              echo "app_version=${TAG#v}" >> "$GITHUB_OUTPUT"
+            else
+              IMAGE_TAG="$(date +%Y%m%d)-${{ github.sha }}"
+              echo "release=false" >> "$GITHUB_OUTPUT"
+              echo "image_tag=$IMAGE_TAG" >> "$GITHUB_OUTPUT"
+              echo "app_version=$IMAGE_TAG" >> "$GITHUB_OUTPUT"
+            fi
+            exit 0
+          fi
+          if [ "${{ github.event_name }}" = "release" ]; then
+            echo "release=true" >> "$GITHUB_OUTPUT"
+            echo "image_tag=${{ github.event.release.tag_name }}" >> "$GITHUB_OUTPUT"
+            TAG="${{ github.event.release.tag_name }}"
+            echo "app_version=${TAG#v}" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           # Cut from the current main tip, not the event checkout (matters
@@ -192,6 +217,8 @@ jobs:
             git push origin "refs/tags/v$VERSION"
             echo "release=true" >> "$GITHUB_OUTPUT"
             echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+            echo "image_tag=v$VERSION" >> "$GITHUB_OUTPUT"
+            echo "app_version=$VERSION" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           # Nothing in Unreleased: pick up a hand-cut top version section that
@@ -202,12 +229,27 @@ jobs:
             git push origin "refs/tags/v$TOP" >/dev/null 2>&1 || true
             echo "release=true" >> "$GITHUB_OUTPUT"
             echo "version=$TOP" >> "$GITHUB_OUTPUT"
+            echo "image_tag=v$TOP" >> "$GITHUB_OUTPUT"
+            echo "app_version=$TOP" >> "$GITHUB_OUTPUT"
           else
             echo "release=false" >> "$GITHUB_OUTPUT"
+            IMAGE_TAG="$(date +%Y%m%d)-${{ github.sha }}"
+            echo "image_tag=$IMAGE_TAG" >> "$GITHUB_OUTPUT"
+            echo "app_version=$IMAGE_TAG" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v4
+  # Each architecture builds on its native runner: the QEMU-emulated arm64
+  # leg stalled on the frontend npm install, so emulated multi-arch builds
+  # are gone. Both jobs push per-arch staging tags; publish merges them.
+  build-amd64:
+    needs: [detect-changes, test, prepare-release]
+    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request' && (needs.detect-changes.outputs.backend == 'true' || needs.detect-changes.outputs.frontend == 'true')
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
@@ -218,53 +260,124 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      - name: Determine version
-        id: version
-        run: |
-          if [ "${{ github.event_name }}" = "push" ] && [ "${{ steps.prepare.outputs.release }}" = "true" ]; then
-            V="v${{ steps.prepare.outputs.version }}"
-          elif [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "${{ github.event.inputs.tag }}" ]; then
-            V="${{ github.event.inputs.tag }}"
-          elif [ "${{ github.event_name }}" = "release" ]; then
-            V="${{ github.event.release.tag_name }}"
-          else
-            V="$(date +%Y%m%d)-${{ github.sha }}"
-          fi
-          echo "VERSION=$V" >> $GITHUB_OUTPUT
-          # Baked into the backend image (APP_VERSION build arg) so /api/health
-          # reports the release version in the dashboard footer.
-          echo "APP_VERSION=${V#v}" >> $GITHUB_OUTPUT
-
-      - name: Build and push backend
+      - name: Build and push backend (amd64)
         if: needs.detect-changes.outputs.backend == 'true'
         uses: docker/build-push-action@v7
         with:
           context: ./backend
-          platforms: linux/amd64,linux/arm64
+          platforms: linux/amd64
           push: true
+          # APP_VERSION is baked into the backend image so /api/health
+          # reports the release version in the dashboard footer.
           build-args: |
-            APP_VERSION=${{ steps.version.outputs.APP_VERSION }}
+            APP_VERSION=${{ needs.prepare-release.outputs.app_version }}
           tags: |
-            ${{ secrets.DOCKERHUB_USERNAME }}/discord-playtime-tracker-backend:${{ steps.version.outputs.VERSION }}
-            ${{ secrets.DOCKERHUB_USERNAME }}/discord-playtime-tracker-backend:latest
+            ${{ secrets.DOCKERHUB_USERNAME }}/discord-playtime-tracker-backend:${{ needs.prepare-release.outputs.image_tag }}-amd64
 
-      - name: Build and push frontend
+      - name: Build and push frontend (amd64)
         if: needs.detect-changes.outputs.frontend == 'true'
         uses: docker/build-push-action@v7
         with:
           context: ./frontend
-          platforms: linux/amd64,linux/arm64
+          platforms: linux/amd64
           push: true
           tags: |
-            ${{ secrets.DOCKERHUB_USERNAME }}/discord-playtime-tracker-frontend:${{ steps.version.outputs.VERSION }}
-            ${{ secrets.DOCKERHUB_USERNAME }}/discord-playtime-tracker-frontend:latest
+            ${{ secrets.DOCKERHUB_USERNAME }}/discord-playtime-tracker-frontend:${{ needs.prepare-release.outputs.image_tag }}-amd64
+
+  build-arm64:
+    needs: [detect-changes, test, prepare-release]
+    runs-on: ubuntu-24.04-arm
+    if: github.event_name != 'pull_request' && (needs.detect-changes.outputs.backend == 'true' || needs.detect-changes.outputs.frontend == 'true')
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Login to Docker Hub
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build and push backend (arm64)
+        if: needs.detect-changes.outputs.backend == 'true'
+        uses: docker/build-push-action@v7
+        with:
+          context: ./backend
+          platforms: linux/arm64
+          push: true
+          build-args: |
+            APP_VERSION=${{ needs.prepare-release.outputs.app_version }}
+          tags: |
+            ${{ secrets.DOCKERHUB_USERNAME }}/discord-playtime-tracker-backend:${{ needs.prepare-release.outputs.image_tag }}-arm64
+
+      - name: Build and push frontend (arm64)
+        if: needs.detect-changes.outputs.frontend == 'true'
+        uses: docker/build-push-action@v7
+        with:
+          context: ./frontend
+          platforms: linux/arm64
+          push: true
+          tags: |
+            ${{ secrets.DOCKERHUB_USERNAME }}/discord-playtime-tracker-frontend:${{ needs.prepare-release.outputs.image_tag }}-arm64
+
+  publish:
+    needs: [detect-changes, prepare-release, build-amd64, build-arm64]
+    runs-on: ubuntu-latest
+    # A conditional expression keeps this job alive even when a dependency
+    # was skipped; a failed or skipped arch build makes the condition false,
+    # so a half-built release is never published.
+    if: needs['build-amd64'].result == 'success()' && needs['build-arm64'].result == 'success()'
+    permissions:
+      contents: write
+    steps:
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Login to Docker Hub
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Merge multi-arch manifests and push
+        run: |
+          set -euo pipefail
+          NS='${{ secrets.DOCKERHUB_USERNAME }}'
+          IMAGE_TAG='${{ needs.prepare-release.outputs.image_tag }}'
+          components=""
+          if [ '${{ needs.detect-changes.outputs.backend }}' = 'true' ]; then
+            components="$components backend"
+          fi
+          if [ '${{ needs.detect-changes.outputs.frontend }}' = 'true' ]; then
+            components="$components frontend"
+          fi
+          if [ -z "$components" ]; then
+            echo "No components selected; nothing to publish."
+            exit 0
+          fi
+          for component in $components; do
+            case "$component" in
+              backend) image="$NS/discord-playtime-tracker-backend" ;;
+              frontend) image="$NS/discord-playtime-tracker-frontend" ;;
+            esac
+            echo "Merging $image ($IMAGE_TAG) from per-arch staging tags"
+            docker buildx imagetools create \
+              -t "$image:$IMAGE_TAG" \
+              -t "$image:latest" \
+              "$image:$IMAGE_TAG-amd64" \
+              "$image:$IMAGE_TAG-arm64"
+          done
 
       - name: Create GitHub Release
-        if: >-
-          (github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && github.event.inputs.tag) || (github.event_name == 'push' && steps.prepare.outputs.release == 'true')) && (needs.detect-changes.outputs.backend == 'true' || needs.detect-changes.outputs.frontend == 'true')
+        if: needs.prepare-release.outputs.release == 'true' && (needs.detect-changes.outputs.backend == 'true' || needs.detect-changes.outputs.frontend == 'true')
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: ${{ steps.version.outputs.VERSION }}
+          tag_name: ${{ needs.prepare-release.outputs.image_tag }}
           generate_release_notes: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
