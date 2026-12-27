@@ -285,6 +285,14 @@ def delete_game(
         commit=False,
     )
 
+    # Flush the audit row while the game still exists: SQLAlchemy's flush
+    # dependency sort does not guarantee that an INSERT into audit_logs (FK
+    # target_game_id -> this game) runs before the DELETE of the game itself
+    # in one combined flush. When the DELETE wins the ordering the FK check
+    # fails and the whole transaction rolls back — the game survives the
+    # delete. Flushing first makes the order deterministic; the FK's
+    # ON DELETE SET NULL then clears target_game_id on commit.
+    db.flush()
     db.delete(game)
     db.commit()
     return {"ok": True, "deleted_game_id": game.id, "deleted_display_name": game.display_name}

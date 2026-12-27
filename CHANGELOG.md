@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Hard deleting a game could fail with a database constraint error and leave
+  the game in place. The `game_deleted` audit row and the game delete were
+  queued in the same flush, and the delete could run before the audit insert,
+  tripping the audit table's foreign key. The audit row is now flushed first;
+  its `target_game_id` is cleared by the foreign key's `ON DELETE SET NULL`.
+  User deletion had the same ordering hazard and the same fix.
+
 ## [1.6.0] - 2026-12-26
 
 ### Added

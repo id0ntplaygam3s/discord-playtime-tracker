@@ -222,6 +222,11 @@ def delete_user(
         commit=False,
     )
 
+    # Same ordering guard as DELETE /api/games/{game_id}: flush the audit row
+    # (FK target_user_id -> this user) before the user DELETE, so the insert
+    # cannot race ahead of the delete inside one combined flush and trip the
+    # FK check. ON DELETE SET NULL clears target_user_id on commit.
+    db.flush()
     db.delete(user)
     db.commit()
     return {"ok": True, "deleted_user_id": user.id, "deleted_display_name": user.display_name}
