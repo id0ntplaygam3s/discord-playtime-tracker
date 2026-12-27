@@ -33,6 +33,17 @@ type OverrideAccountRow = {
   display_name: string;
 };
 
+// Code plus an "i" tip carrying the API's description, shared by the role
+// matrix and the override table so every row explains itself.
+function PermissionCodeCell({ row }: { row: PermissionRow }) {
+  return (
+    <span className="perm-code-cell">
+      {row.code}
+      {row.description ? <InfoTip label={`What "${row.code}" allows`} text={row.description} /> : null}
+    </span>
+  );
+}
+
 export default function PermissionsPage() {
   const guildId = Number(import.meta.env.VITE_GUILD_ID || 0);
   const [permissions, setPermissions] = useState<PermissionRow[]>([]);
@@ -95,7 +106,11 @@ export default function PermissionsPage() {
 
   const matrixColumns = useMemo<DataTableColumn<PermissionRow>[]>(() => {
     const base: DataTableColumn<PermissionRow>[] = [
-      { key: 'code', header: <InfoTip text={PERMISSION_CODES_TIP}>Permission</InfoTip> },
+      {
+        key: 'code',
+        header: <InfoTip text={PERMISSION_CODES_TIP}>Permission</InfoTip>,
+        render: (row) => <PermissionCodeCell row={row} />,
+      },
     ];
     for (const roleName of roleNames) {
       base.push({
@@ -257,6 +272,7 @@ export default function PermissionsPage() {
                       Permission
                     </InfoTip>
                   ),
+                  render: (row) => <PermissionCodeCell row={row} />,
                 },
                 {
                   key: 'override',

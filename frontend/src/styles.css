@@ -247,6 +247,14 @@ a:focus-visible,
   text-decoration-color: var(--accent);
 }
 
+/* Permissions tables: the code and its description tip share one cell. */
+.perm-code-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
 
 
 /* Bubble rendered through a portal with fixed positioning (see InfoTip):
