@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The mobile navigation no longer lists the six admin pages as flat chips:
+  the Admin group renders as a dropdown beside the chip strip, matching the
+  desktop grouping, and the guest account menu shows only "Return to Login"
+  instead of also offering a redundant "Sign out".
+
+### Fixed
+
+- "Return to Login" now actually lands on the Admin Sign In tab. The flag
+  that forces the tab was cleared by the sign-out that immediately follows,
+  so the button behaved identically to a plain sign-out.
+
 ## [1.8.0] - 2026-12-27
 
 ### Added

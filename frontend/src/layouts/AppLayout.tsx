@@ -247,14 +247,15 @@ function AccountMenu({
             />
           </div>
           <div className="menu-sep" />
-          {me.is_guest && (
+          {me.is_guest ? (
             <button type="button" className="nav-menu-item" role="menuitem" onClick={() => { setOpen(false); onSwitchToAdmin(); }}>
               Return to Login
             </button>
+          ) : (
+            <button type="button" className="nav-menu-item" role="menuitem" onClick={() => { setOpen(false); onSignOut(); }}>
+              Sign out
+            </button>
           )}
-          <button type="button" className="nav-menu-item" role="menuitem" onClick={() => { setOpen(false); onSignOut(); }}>
-            Sign out
-          </button>
         </div>
       )}
     </div>
@@ -329,9 +330,14 @@ export default function AppLayout({
   };
 
   // Flat chip navigation for the compact (mobile / forced-mobile) layout.
+  // The Admin group is deliberately excluded: on compact layouts it renders
+  // as a dropdown beside the strip instead of six flat chips.
+  const adminGroup = navGroups.find((group) => group.id === 'admin');
   const chipItems: NavLeaf[] = [
     { to: '/', label: 'Dashboard', perms: ['dashboard.view'] },
-    ...navGroups.flatMap((group) => group.items),
+    ...navGroups
+      .filter((group) => group.id !== 'admin')
+      .flatMap((group) => group.items),
   ];
   const visibleChips = chipItems.filter(
     (item) => !item.perms || item.perms.some((p) => permissionSet.has(p)),
@@ -395,6 +401,15 @@ export default function AppLayout({
               </NavLink>
             ))}
           </div>
+          {adminGroup && (
+            <div className="nav-mobile-group">
+              <FilteredGroupDropdown
+                group={adminGroup}
+                permissionSet={permissionSet}
+                pathname={pathname}
+              />
+            </div>
+          )}
         </nav>
         <div className="topbar-right">
           <BotStatusIndicator />

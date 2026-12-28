@@ -97,8 +97,10 @@ export default function App() {
   };
 
   const handleSwitchToAdmin = () => {
-    localStorage.setItem('tracker_force_admin_login', '1');
+    // Set the flag AFTER handleSignOut: sign-out removes any stale
+    // force-admin flag, so setting it first would be wiped immediately.
     handleSignOut();
+    localStorage.setItem('tracker_force_admin_login', '1');
   };
 
   if (!authed) {
