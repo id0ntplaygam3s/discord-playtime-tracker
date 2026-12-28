@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The mobile Admin dropdown now rides the chip strip as its last entry
+  instead of floating above it: swipe the strip to the end to reach it,
+  and its menu opens over the page — never clipped by the strip — closing
+  again when the strip or page scrolls.
+
 ## [1.9.0] - 2026-12-28
 
 ### Changed

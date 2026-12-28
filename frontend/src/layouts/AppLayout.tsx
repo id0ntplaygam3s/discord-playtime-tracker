@@ -1,4 +1,5 @@
-import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { MeResponse } from '../types';
 import BotStatusIndicator from '../components/BotStatusIndicator';
@@ -85,13 +86,21 @@ function FilteredGroupDropdown({
   group,
   permissionSet,
   pathname,
+  /** Compact chip-strip mode: the button scrolls with the other chips and the
+   *  menu renders through a portal (fixed position) so the strip's
+   *  overflow-x can never clip it. */
+  compact = false,
 }: {
   group: NavGroup;
   permissionSet: Set<string>;
   pathname: string;
+  compact?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(null);
   const ref = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const items = useMemo(
     () => group.items.filter((item) => !item.perms || item.perms.some((p) => permissionSet.has(p))),
     [group, permissionSet],
@@ -100,7 +109,9 @@ function FilteredGroupDropdown({
   useEffect(() => {
     if (!open) return;
     const onDown = (event: MouseEvent) => {
-      if (ref.current && !ref.current.contains(event.target as Node)) setOpen(false);
+      const target = event.target as Node;
+      if (ref.current?.contains(target) || menuRef.current?.contains(target)) return;
+      setOpen(false);
     };
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setOpen(false);
@@ -112,6 +123,40 @@ function FilteredGroupDropdown({
       document.removeEventListener('keydown', onKey);
     };
   }, [open]);
+
+  // Compact mode: the menu floats over the page, so it must close when the
+  // strip (or page) scrolls and when the viewport resizes — otherwise it
+  // detaches from its button.
+  useEffect(() => {
+    if (!open || !compact) return;
+    const close = () => setOpen(false);
+    window.addEventListener('scroll', close, true);
+    window.addEventListener('resize', close);
+    return () => {
+      window.removeEventListener('scroll', close, true);
+      window.removeEventListener('resize', close);
+    };
+  }, [open, compact]);
+
+  // Anchor the portaled menu under the button, clamped to the viewport
+  // (flips above the button when it would not fit below). Layout effect so
+  // the first painted frame is already in place — the menu renders
+  // off-screen until measured.
+  useLayoutEffect(() => {
+    if (!open || !compact) return;
+    const btn = buttonRef.current;
+    const menu = menuRef.current;
+    if (!btn || !menu) return;
+    const rect = btn.getBoundingClientRect();
+    const width = menu.offsetWidth;
+    const height = menu.offsetHeight;
+    const left = Math.min(Math.max(8, rect.left), Math.max(8, window.innerWidth - width - 8));
+    let top = rect.bottom + 6;
+    if (top + height > window.innerHeight - 8) {
+      top = Math.max(8, rect.top - 6 - height);
+    }
+    setMenuPos({ top, left });
+  }, [open, compact]);
 
   if (items.length === 0) return null;
 
@@ -126,10 +171,23 @@ function FilteredGroupDropdown({
     );
   }
 
+  const menuItems = items.map((item) => (
+    <NavLink
+      key={item.to}
+      to={item.to}
+      role="menuitem"
+      className={({ isActive }) => `nav-menu-item${isActive ? ' is-active' : ''}`}
+      onClick={() => setOpen(false)}
+    >
+      {item.label}
+    </NavLink>
+  ));
+
   return (
     <div className="nav-group" ref={ref}>
       <button
         type="button"
+        ref={buttonRef}
         className={`nav-group-btn${groupActive ? ' is-active' : ''}`}
         aria-haspopup="menu"
         aria-expanded={open}
@@ -137,21 +195,24 @@ function FilteredGroupDropdown({
       >
         {group.label} <span className="nav-caret" aria-hidden="true">▾</span>
       </button>
-      {open && (
-        <div className="nav-menu" role="menu">
-          {items.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              role="menuitem"
-              className={({ isActive }) => `nav-menu-item${isActive ? ' is-active' : ''}`}
-              onClick={() => setOpen(false)}
+      {open &&
+        (compact ? (
+          createPortal(
+            <div
+              ref={menuRef}
+              className="nav-menu nav-menu-fixed"
+              role="menu"
+              style={menuPos ? { top: menuPos.top, left: menuPos.left } : { top: -9999, left: 0 }}
             >
-              {item.label}
-            </NavLink>
-          ))}
-        </div>
-      )}
+              {menuItems}
+            </div>,
+            document.body,
+          )
+        ) : (
+          <div className="nav-menu" role="menu">
+            {menuItems}
+          </div>
+        ))}
     </div>
   );
 }
@@ -330,9 +391,13 @@ export default function AppLayout({
   };
 
   // Flat chip navigation for the compact (mobile / forced-mobile) layout.
-  // The Admin group is deliberately excluded: on compact layouts it renders
-  // as a dropdown beside the strip instead of six flat chips.
+  // The Admin group is deliberately excluded from the flat chips: on compact
+  // layouts it rides the strip as its LAST entry — a chip-styled dropdown
+  // button whose menu portals out of the strip's overflow clipping.
   const adminGroup = navGroups.find((group) => group.id === 'admin');
+  const adminVisibleItems = adminGroup
+    ? adminGroup.items.filter((item) => !item.perms || item.perms.some((p) => permissionSet.has(p)))
+    : [];
   const chipItems: NavLeaf[] = [
     { to: '/', label: 'Dashboard', perms: ['dashboard.view'] },
     ...navGroups
@@ -352,7 +417,9 @@ export default function AppLayout({
   useEffect(() => {
     const strip = chipStripRef.current;
     if (!strip) return;
-    const active = strip.querySelector<HTMLElement>('.chip-link.is-active');
+    const active = strip.querySelector<HTMLElement>(
+      '.chip-link.is-active, .nav-mobile-group .nav-group-btn.is-active',
+    );
     if (!active) return;
     const stripBox = strip.getBoundingClientRect();
     const activeBox = active.getBoundingClientRect();
@@ -400,16 +467,17 @@ export default function AppLayout({
                 {item.short || item.label}
               </NavLink>
             ))}
+            {adminGroup && adminVisibleItems.length > 0 && (
+              <div className="nav-mobile-group">
+                <FilteredGroupDropdown
+                  group={adminGroup}
+                  permissionSet={permissionSet}
+                  pathname={pathname}
+                  compact
+                />
+              </div>
+            )}
           </div>
-          {adminGroup && (
-            <div className="nav-mobile-group">
-              <FilteredGroupDropdown
-                group={adminGroup}
-                permissionSet={permissionSet}
-                pathname={pathname}
-              />
-            </div>
-          )}
         </nav>
         <div className="topbar-right">
           <BotStatusIndicator />
