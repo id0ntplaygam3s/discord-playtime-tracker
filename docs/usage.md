@@ -50,7 +50,9 @@ exact view:
 - The footer shows the running release version (`VersionChip`, served by
   `/api/health`), updated automatically with every release.
 - On narrow screens the page navigation is a single scrolling row of tabs
-  instead of a wrapping grid; the active tab is scrolled into view.
+  instead of a wrapping grid; the active tab is scrolled into view. The
+  Admin group is the last tab in that row; tapping it opens its pages as a
+  dropdown menu over the row.
 
 Range captions and chart captions are derived from the actual bucket data, so
 a partially elapsed range is labelled correctly (e.g. a 7d window that has

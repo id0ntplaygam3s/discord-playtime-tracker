@@ -471,10 +471,11 @@ a:focus-visible,
   flex: 0 0 auto;
 }
 
-/* Compact-layout Admin dropdown: replaces the flat admin chips beside the
-   scroll strip. Sits outside .nav-chips so its menu is never clipped by the
-   strip's overflow; chip-styled to match, menu aligned to the button's right
-   edge so it stays on-screen at narrow widths. Hidden on desktop. */
+/* Compact-layout Admin dropdown: the LAST entry of the chip strip, so it
+   scrolls with the other tabs instead of floating above them. Chip-styled
+   to match; its menu portals to <body> with fixed positioning (see
+   .nav-menu-fixed) because the strip's overflow-x would clip an in-flow
+   menu. Hidden on desktop (the strip itself is hidden there). */
 .nav-mobile-group {
   display: none;
   flex: 0 0 auto;
@@ -498,11 +499,6 @@ a:focus-visible,
   background: var(--accent-soft);
   border-color: var(--accent);
   color: var(--accent-strong);
-}
-
-.nav-mobile-group .nav-menu {
-  left: auto;
-  right: 0;
 }
 
 .chip,
@@ -588,6 +584,12 @@ a:focus-visible,
 .nav-menu-right {
   left: auto;
   right: 0;
+}
+
+/* Portaled compact-strip menu: fixed so the chip strip's overflow can't
+   clip it; top/left are set inline from the button's measured position. */
+.nav-menu-fixed {
+  position: fixed;
 }
 
 .nav-menu-item {
@@ -1972,6 +1974,7 @@ table.data-table {
   .btn-sm,
   .chip,
   .chip-link,
+  .nav-mobile-group .nav-group-btn,
   .seg-toggle button,
   .login-tabs button {
     min-height: 44px;
@@ -1988,9 +1991,6 @@ table.data-table {
     width: 100%;
     flex-basis: 100%;
     justify-content: flex-start;
-    /* nowrap: the chip strip must shrink (min-width: 0) to share the line
-       with the admin dropdown instead of wrapping it onto a second row. */
-    flex-wrap: nowrap;
   }
 
   .nav-groups {
@@ -2048,7 +2048,6 @@ table.data-table {
   width: 100%;
   flex-basis: 100%;
   justify-content: flex-start;
-  flex-wrap: nowrap;
 }
 
 .layout-mobile .nav-groups {
