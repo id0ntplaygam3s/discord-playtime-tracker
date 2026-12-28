@@ -471,6 +471,40 @@ a:focus-visible,
   flex: 0 0 auto;
 }
 
+/* Compact-layout Admin dropdown: replaces the flat admin chips beside the
+   scroll strip. Sits outside .nav-chips so its menu is never clipped by the
+   strip's overflow; chip-styled to match, menu aligned to the button's right
+   edge so it stays on-screen at narrow widths. Hidden on desktop. */
+.nav-mobile-group {
+  display: none;
+  flex: 0 0 auto;
+}
+
+.nav-mobile-group .nav-group-btn {
+  min-height: 34px;
+  padding: 5px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--muted);
+}
+
+.nav-mobile-group .nav-group-btn:hover {
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
+.nav-mobile-group .nav-group-btn.is-active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-strong);
+}
+
+.nav-mobile-group .nav-menu {
+  left: auto;
+  right: 0;
+}
+
 .chip,
 .chip-link {
   display: inline-flex;
@@ -1954,6 +1988,9 @@ table.data-table {
     width: 100%;
     flex-basis: 100%;
     justify-content: flex-start;
+    /* nowrap: the chip strip must shrink (min-width: 0) to share the line
+       with the admin dropdown instead of wrapping it onto a second row. */
+    flex-wrap: nowrap;
   }
 
   .nav-groups {
@@ -1962,6 +1999,10 @@ table.data-table {
 
   .nav-chips {
     display: flex;
+  }
+
+  .nav-mobile-group {
+    display: inline-flex;
   }
 
   .topbar-right {
@@ -2007,6 +2048,7 @@ table.data-table {
   width: 100%;
   flex-basis: 100%;
   justify-content: flex-start;
+  flex-wrap: nowrap;
 }
 
 .layout-mobile .nav-groups {
@@ -2015,6 +2057,10 @@ table.data-table {
 
 .layout-mobile .nav-chips {
   display: flex;
+}
+
+.layout-mobile .nav-mobile-group {
+  display: inline-flex;
 }
 
 .layout-mobile .content {
